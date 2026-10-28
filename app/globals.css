@@ -1,0 +1,58 @@
+/* Colour tokens come from lib/light.ts and follow the visitor's time of day.
+   They're registered so the browser can ease between them. */
+@property --ink { syntax: "<color>"; inherits: true; initial-value: rgb(20 46 51); }
+@property --paper { syntax: "<color>"; inherits: true; initial-value: rgb(237 245 242); }
+@property --accent { syntax: "<color>"; inherits: true; initial-value: rgb(36 107 117); }
+@property --sky { syntax: "<color>"; inherits: true; initial-value: rgb(204 230 242); }
+@property --water { syntax: "<color>"; inherits: true; initial-value: rgb(64 133 140); }
+
+:root {
+  transition: --ink 2s ease, --paper 2s ease, --accent 2s ease, --sky 2s ease, --water 2s ease;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  color: var(--ink);
+  background: var(--paper);
+  font-family: var(--font-body), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: -3rem;
+  z-index: 20;
+  padding: 0.5rem 0.9rem;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 0.4rem;
+}
+
+.skip-link:focus {
+  top: 1rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    transition: none;
+  }
+}

@@ -1,13 +1,21 @@
-/* Colour tokens come from lib/light.ts and follow the visitor's time of day.
-   They're registered so the browser can ease between them. */
-@property --ink { syntax: "<color>"; inherits: true; initial-value: rgb(20 46 51); }
-@property --paper { syntax: "<color>"; inherits: true; initial-value: rgb(237 245 242); }
-@property --accent { syntax: "<color>"; inherits: true; initial-value: rgb(36 107 117); }
-@property --sky { syntax: "<color>"; inherits: true; initial-value: rgb(204 230 242); }
-@property --water { syntax: "<color>"; inherits: true; initial-value: rgb(64 133 140); }
-
+/* Theme tokens. Dark is the default; lib/theme.ts sets data-theme before paint.
+   Keep --bg in step with THEME_BG in lib/theme.ts, which the shader uses. */
 :root {
-  transition: --ink 2s ease, --paper 2s ease, --accent 2s ease, --sky 2s ease, --water 2s ease;
+  color-scheme: dark;
+  --bg: #141415;
+  --fg: #e9e6df;
+  --muted: #9a978f;
+  --panel-bg: rgb(20 20 21 / 0.94);
+  --panel-border: #333336;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f2f0eb;
+  --fg: #1d1c1a;
+  --muted: #6a6761;
+  --panel-bg: rgb(242 240 235 / 0.94);
+  --panel-border: #cfcac0;
 }
 
 * {
@@ -21,9 +29,10 @@ body {
 }
 
 body {
-  color: var(--ink);
-  background: var(--paper);
-  font-family: var(--font-body), system-ui, sans-serif;
+  color: var(--fg);
+  background: var(--bg);
+  font-family: var(--font-mono), ui-monospace, Menlo, monospace;
+  font-size: 13px;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -32,7 +41,7 @@ a {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--fg);
   outline-offset: 3px;
 }
 
@@ -42,17 +51,19 @@ a {
   top: -3rem;
   z-index: 20;
   padding: 0.5rem 0.9rem;
-  background: var(--paper);
-  color: var(--ink);
-  border-radius: 0.4rem;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
 }
 
 .skip-link:focus {
   top: 1rem;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    transition: none;
+@media (max-width: 640px) {
+  /* Room for the fixed credits line under the last of the page. */
+  main {
+    padding-bottom: 3rem;
   }
 }

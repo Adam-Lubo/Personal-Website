@@ -1,0 +1,27 @@
+.toggle {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0 0.2em;
+  cursor: pointer;
+  opacity: 0.6;
+  transition: opacity 0.2s;
+}
+
+.toggle:hover,
+.toggle:focus-visible {
+  opacity: 1;
+}
+
+.moon {
+  display: none;
+}
+
+:global([data-theme="light"]) .sun {
+  display: none;
+}
+
+:global([data-theme="light"]) .moon {
+  display: inline;
+}

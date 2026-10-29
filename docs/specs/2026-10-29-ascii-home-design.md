@@ -1,7 +1,7 @@
 # ASCII Shader Home — Design Spec
 
 Date: 2026-10-29
-Status: Approved in conversation, awaiting written-spec review
+Status: Approved
 Branch: `ascii-home` (`main` keeps the Monet version)
 Supersedes: [2026-10-28-monet-site-design.md](2026-10-28-monet-site-design.md)
 

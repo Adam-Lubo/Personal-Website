@@ -1,43 +1,37 @@
 import type { Metadata } from "next";
-import { Cormorant_Garamond, Jost } from "next/font/google";
-import { PaintCanvas } from "@/components/canvas/PaintCanvas";
-import { LightDriver } from "@/components/light/LightDriver";
+import { IBM_Plex_Mono } from "next/font/google";
+import { AsciiCanvas } from "@/components/canvas/AsciiCanvas";
 import { Nav } from "@/components/nav/Nav";
-import { lightBootScript } from "@/lib/light-boot";
+import { Credits } from "@/components/site/Credits";
+import { themeBootScript } from "@/lib/theme";
 import "./globals.css";
 
-const display = Cormorant_Garamond({
-  variable: "--font-display",
+const mono = IBM_Plex_Mono({
+  variable: "--font-mono",
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  style: ["normal", "italic"],
-});
-
-const body = Jost({
-  variable: "--font-body",
-  subsets: ["latin"],
+  weight: ["400", "500"],
 });
 
 export const metadata: Metadata = {
   title: "Adam Lubomirski",
-  description: "Personal website of Adam Lubomirski — a pond that follows your local light.",
+  description: "Personal website of Adam Lubomirski.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    // The boot script sets colour tokens on <html> before hydration.
-    <html lang="en" className={`${display.variable} ${body.variable}`} suppressHydrationWarning>
+    // The boot script sets data-theme on <html> before hydration.
+    <html lang="en" className={mono.variable} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: lightBootScript() }} />
+        <script dangerouslySetInnerHTML={{ __html: themeBootScript() }} />
       </head>
       <body>
         <a className="skip-link" href="#content">
           Skip to content
         </a>
-        <LightDriver />
-        <PaintCanvas />
+        <AsciiCanvas />
         <Nav />
         <main id="content">{children}</main>
+        <Credits />
       </body>
     </html>
   );

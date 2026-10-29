@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LightToggle } from "@/components/light/LightToggle";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import styles from "./Nav.module.css";
 
 const LINKS = [
-  { href: "/", label: "pond" },
+  { href: "/", label: "home" },
   { href: "/projects", label: "projects" },
   { href: "/gallery", label: "gallery" },
 ];
@@ -27,7 +27,7 @@ export function Nav() {
           );
         })}
         <li>
-          <LightToggle />
+          <ThemeToggle />
         </li>
       </ul>
     </nav>

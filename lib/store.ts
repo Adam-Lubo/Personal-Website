@@ -1,38 +1,23 @@
 import { create } from "zustand";
-import { paletteFor, type LightKey, type Palette } from "./light";
+import type { Theme } from "./theme";
 
-export type CanvasMode = "pond" | "backdrop";
-
-/** A screen rectangle in CSS pixels: x, y, width, height. */
-export type Rect = [number, number, number, number];
+export type CanvasMode = "home" | "backdrop";
 
 interface SiteState {
   canvasMode: CanvasMode;
-  /** null = follow the visitor's clock. */
-  lightOverride: LightKey | null;
-  /** The palette the canvas eases towards. */
-  palette: Palette;
-  lightKey: LightKey;
-  /** Where page text sits, so the pond keeps that area calm. */
-  calmRect: Rect | null;
+  /** Mirrors <html data-theme>, which the boot script sets before paint. */
+  theme: Theme;
   webglOk: boolean;
   setCanvasMode: (mode: CanvasMode) => void;
-  setLightOverride: (key: LightKey | null) => void;
-  setLight: (key: LightKey, palette: Palette) => void;
-  setCalmRect: (rect: Rect | null) => void;
+  setTheme: (theme: Theme) => void;
   setWebglOk: (ok: boolean) => void;
 }
 
 export const useSite = create<SiteState>((set) => ({
-  canvasMode: "pond",
-  lightOverride: null,
-  palette: paletteFor("noon"),
-  lightKey: "noon",
-  calmRect: null,
+  canvasMode: "home",
+  theme: "dark",
   webglOk: true,
   setCanvasMode: (canvasMode) => set({ canvasMode }),
-  setLightOverride: (lightOverride) => set({ lightOverride }),
-  setLight: (lightKey, palette) => set({ lightKey, palette }),
-  setCalmRect: (calmRect) => set({ calmRect }),
+  setTheme: (theme) => set({ theme }),
   setWebglOk: (webglOk) => set({ webglOk }),
 }));

@@ -11,10 +11,10 @@
 
 .cursor {
   display: inline-block;
-  width: 0.08em;
-  height: 0.95em;
-  margin-left: 0.06em;
-  vertical-align: -0.1em;
+  width: 0.55em;
+  height: 1.05em;
+  margin-left: 0.15em;
+  vertical-align: -0.2em;
   background: currentColor;
   animation: blink 1.1s steps(1) infinite;
 }

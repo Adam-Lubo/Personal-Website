@@ -1,7 +1,7 @@
 # Monet Personal Website — Design Spec
 
 Date: 2026-10-28
-Status: Draft, awaiting review
+Status: Superseded by [2026-10-29-ascii-home-design.md](2026-10-29-ascii-home-design.md) (the Monet version lives on `main`)
 
 ## 1. Intent
 

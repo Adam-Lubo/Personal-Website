@@ -4,7 +4,7 @@ import { Panel } from "@/components/panel/Panel";
 import styles from "./page.module.css";
 
 // PLACEHOLDER copy: swap in your own tagline, bio and links.
-const TAGLINE = "the light never holds still,\nso neither do I.";
+//const TAGLINE = "the light never holds still,\nso neither do I.";
 
 export default function Home() {
   return (

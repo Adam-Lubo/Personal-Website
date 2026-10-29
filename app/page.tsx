@@ -12,15 +12,15 @@ export default function Home() {
       <CanvasMode mode="home" />
       <h1 className={styles.srOnly}>Adam Lubomirski</h1>
       <Panel label="~/adam" variant="home">
-        <div className={styles.tagline}>
+        {/* <div className={styles.tagline}>
           <TypedLine text={TAGLINE} />
-        </div>
-        <p>Hi, I&rsquo;m Adam.</p>
-        <p>Student and software engineer at UMass Amherst. I build things for the web.</p>
+        </div> */}
+        <p>Hi, I&rsquo;m Adam Lubomirski.</p>
+        <p>CS @ UMass Amherst.</p>
+        <p>I work at the intersection of research, engineering, and startups. Basically, wherever interesting problems can be solved with AI.</p>
         <ul className={styles.links}>
           <li><a href="https://github.com/Adam-Lubo">github</a></li>
-          <li><a href="#" aria-disabled="true">linkedin</a></li>
-          <li><a href="#" aria-disabled="true">résumé</a></li>
+          <li><a href="https://linkedin.com/in/adamlubomirski">linkedin</a></li>
         </ul>
       </Panel>
     </>

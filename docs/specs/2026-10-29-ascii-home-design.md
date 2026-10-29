@@ -44,11 +44,11 @@ The Monet theme is dropped. The home page becomes a full-screen animated shader 
 - A terminal-style box: theme background at 94% opacity, 1px border, 4px radius, padding about 1.5rem × 1.8rem.
 - A small, faint label on top: `~/adam`.
 - Contents, in order: the typed tagline (muted) with a blinking block cursor, then "Hi, I'm Adam.", the one-line bio, and links `github / linkedin / résumé`. The copy is today's placeholder copy, carried over.
-- Position: left of centre, `left: max(16px, 20vw)`, top about 50vh, max width 34rem. Below 640px it spans the width with 16px gutters and sits above the credits line.
+- Position: left of centre, `left: max(16px, 20vw)`, top about 50vh, max width 34rem. Below 640px it spans the width with 16px gutters and sits just above the bottom edge, clear of the `credits` word.
 
 **Nav**: fixed, centred at the top, 13px lowercase monospace: `home · projects · gallery · ☼`. The current page is bold, the others at 60% opacity. The last item is the theme toggle.
 
-**Credits**: fixed bottom-right (bottom-centre on phones), 11px, 50% opacity: `shader: kishimisu via pmndrs · inspired by daoho.dev & ascii-sharks`. Each name links to its source:
+**Credits**: kept discreet. Only a tiny, faint word, `credits` (11px, no box), sits fixed in the bottom-right corner. Hovering it, focusing it with the keyboard, or tapping it on a touch screen reveals the full line just above it, in a small panel-style box: `shader: kishimisu via pmndrs · inspired by daoho.dev & ascii-sharks`. Tapping or clicking elsewhere, or pressing Escape, closes it. The button carries `aria-expanded`. Each name links to its source:
 - kishimisu: the tutorial video
 - pmndrs: the `shader-hmr` example
 - daoho.dev: `github.com/Dao-Ho/portfolio`

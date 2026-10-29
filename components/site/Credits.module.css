@@ -1,32 +1,79 @@
 .credits {
   position: fixed;
   right: 16px;
-  bottom: 14px;
+  bottom: 12px;
   z-index: 5;
-  margin: 0;
-  padding: 0.2rem 0.6rem;
   font-size: 11px;
+}
+
+.toggle {
+  font: inherit;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  padding: 0.2rem 0;
+  cursor: pointer;
+  opacity: 0.6;
+  transition: opacity 0.2s;
+}
+
+.toggle:hover,
+.toggle:focus-visible,
+.credits[data-open="true"] .toggle {
+  opacity: 1;
+}
+
+/* Sits just above the word; its bottom padding bridges the gap so hover doesn't drop on the way up. */
+.reveal {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  padding-bottom: 6px;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.15s, transform 0.15s, visibility 0.15s;
+}
+
+.credits:hover .reveal,
+.credits:focus-within .reveal,
+.credits[data-open="true"] .reveal {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+}
+
+.line {
+  margin: 0;
+  padding: 0.3rem 0.6rem;
+  white-space: nowrap;
   color: var(--muted);
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   border-radius: 4px;
 }
 
-.credits a {
+.line a {
   color: inherit;
   text-underline-offset: 2px;
 }
 
-.credits a:hover,
-.credits a:focus-visible {
+.line a:hover,
+.line a:focus-visible {
   color: var(--fg);
 }
 
 @media (max-width: 640px) {
-  .credits {
-    left: 16px;
-    right: 16px;
-    bottom: 12px;
-    text-align: center;
+  .line {
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    white-space: normal;
+    text-align: right;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    transition: none;
   }
 }

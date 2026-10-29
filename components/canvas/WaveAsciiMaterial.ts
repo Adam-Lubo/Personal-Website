@@ -55,7 +55,7 @@ const WaveAsciiMaterial = shaderMaterial(
     light: 0,
     /** Page background, sRGB 0–1. */
     bg: new THREE.Vector3(),
-    /** Up to four click surges: x, y in device px (GL coords), kick 0–1, unused. */
+    /** Up to four click surges: x, y in device px (GL coords), punch, flare. */
     surges: Array.from({ length: 4 }, () => new THREE.Vector4()),
     /** Seconds since space started the decode, or -1. */
     decode: -1,
@@ -115,9 +115,8 @@ const WaveAsciiMaterial = shaderMaterial(
       vec2 p = centre;
       float flare = 1.0;
       for (int i = 0; i < 4; i++) {
-        float kick = surges[i].z;
-        p = surges[i].xy + (p - surges[i].xy) * (1.0 + 0.9 * kick);
-        flare += 1.2 * kick;
+        p = surges[i].xy + (p - surges[i].xy) * (1.0 + surges[i].z);
+        flare += surges[i].w;
       }
       vec3 c = clamp(wave(p) * flare, 0.0, 1.0);
 

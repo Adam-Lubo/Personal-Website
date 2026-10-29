@@ -18,14 +18,14 @@ describe("surgeSpeed", () => {
     expect(surgeSpeed([])).toBe(1);
   });
 
-  it("races at the start of a surge and settles back to normal", () => {
-    expect(surgeSpeed([0])).toBe(15);
+  it("speeds up at the start of a surge and settles back to normal", () => {
+    expect(surgeSpeed([0])).toBe(6);
     expect(surgeSpeed([3])).toBeCloseTo(1, 1);
   });
 
   it("stacks surges but never past the cap", () => {
     expect(surgeSpeed([0.2, 0.2])).toBeGreaterThan(surgeSpeed([0.2]));
-    expect(surgeSpeed([0, 0, 0, 0])).toBe(30);
+    expect(surgeSpeed([0, 0, 0, 0])).toBe(12);
   });
 });
 

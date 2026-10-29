@@ -6,7 +6,16 @@ import { easing } from "maath";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { cellSizePx } from "@/lib/ascii";
-import { DECODE_LIFETIME, isDecodeKey, MAX_SURGES, SURGE_LIFETIME, surgeKick, surgeSpeed } from "@/lib/effects";
+import {
+  DECODE_LIFETIME,
+  isDecodeKey,
+  MAX_SURGES,
+  SURGE_FLARE,
+  SURGE_LIFETIME,
+  SURGE_PUNCH,
+  surgeKick,
+  surgeSpeed,
+} from "@/lib/effects";
 import { useSite, type CanvasMode } from "@/lib/store";
 import { THEME_BG } from "@/lib/theme";
 import { useReducedMotion } from "@/lib/useReducedMotion";
@@ -96,8 +105,9 @@ function AsciiPlane({ reduced, onReady }: { reduced: boolean; onReady: () => voi
       const dpr = state.viewport.dpr;
       m.surges.forEach((v, i) => {
         const s = surges.current[i];
-        if (s) v.set(s.x * dpr, buffer.y - s.y * dpr, surgeKick(now - s.start), 0);
-        else v.set(0, 0, 0, 0);
+        if (!s) return void v.set(0, 0, 0, 0);
+        const kick = surgeKick(now - s.start);
+        v.set(s.x * dpr, buffer.y - s.y * dpr, SURGE_PUNCH * kick, SURGE_FLARE * kick);
       });
       const decodeAge = now - decodeStart.current;
       m.decode = decodeStart.current >= 0 && decodeAge < DECODE_LIFETIME ? decodeAge : -1;

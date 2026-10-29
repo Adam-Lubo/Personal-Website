@@ -10,9 +10,16 @@ export const SURGE_LIFETIME = 4;
 /** Seconds before the decode is switched off (the sweep is done well before this). */
 export const DECODE_LIFETIME = 3;
 
-const SURGE_BOOST = 14;
-const SURGE_DECAY = 2.4;
-const MAX_SPEED = 30;
+// Surge tuning, all in one place. Each effect scales with the kick (1 at the click, fading to 0).
+/** Extra clock speed at the click: the wave runs at 1 + this. */
+const SURGE_BOOST = 5;
+/** How quickly a surge fades; higher is shorter. */
+const SURGE_DECAY = 3;
+const MAX_SPEED = 12;
+/** How far the pattern is punched in toward the click (0.3 = samples 30% further out). */
+export const SURGE_PUNCH = 0.3;
+/** Extra brightness at the click (0.35 = 35% brighter). */
+export const SURGE_FLARE = 0.35;
 
 /** How hard a surge is still pushing, from 1 when it starts down toward 0. */
 export function surgeKick(age: number): number {

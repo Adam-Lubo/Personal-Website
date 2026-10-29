@@ -75,7 +75,7 @@ All text/background pairs meet 4.5:1. The panel sits on its own near-opaque back
 **Pointer**: tracked across the whole window (the canvas sits behind the page and takes no events). It's normalised to −1…1 and smoothed with `maath` `easing.damp2` (smoothTime 0.2s), as in the reference. Touch-drag works the same way on phones. Clicks and space trigger the effects under **Interactions**.
 
 **Interactions** (added 2026-10-29, home page only; both are off on inner pages and with reduced motion)
-- **Click or tap → surge from that spot.** The wave's clock races up to 15× and eases back over about a second; the field flares up to about 2× brighter; and the sample positions are pushed away from the click point and spring back, so the pattern is punched in and bursts out. Up to 4 surges stack, with the speed capped at 30×.
+- **Click or tap → surge from that spot.** The wave's clock speeds up to 6× and eases back over about 0.7s; the field flares up to 35% brighter; and the sample positions are pushed 30% away from the click point and spring back, so the pattern is punched in and bursts out. Up to 4 surges stack, with the speed capped at 12×. All surge tuning lives in `lib/effects.ts` (toned down from the first version, which felt overwhelming).
 - **Space → decode.** A front sweeps from the screen centre to the edges in about 0.8s. Each cell flickers through random characters for 0.2–0.6s, then resolves. Only a plain, fresh press counts (held keys and modifier keys are ignored), and it prevents the default scroll.
 - Both effects fire only from the bare page around the panel (`<html>`, `<body>` or `<main>`). Clicks on the panel, nav, credits or links, and space while a link or button has focus, do their normal thing.
 - The wave maths stays untouched. The surge only changes its inputs (clock speed, sample position), and the flare and decode live in the ASCII pass. Timing curves live in `lib/effects.ts`.
@@ -121,7 +121,7 @@ All text/background pairs meet 4.5:1. The panel sits on its own near-opaque back
 | `brightness` | float | 1 in `home`, 0.35 in `backdrop`, eased |
 | `light` | float | 0 dark, 1 light |
 | `bg` | vec3 | background colour, sRGB 0–1 |
-| `surges` | vec4[4] | click surges: x, y (device px, GL coords), kick 0–1 |
+| `surges` | vec4[4] | click surges: x, y (device px, GL coords), punch, flare |
 | `decode` | float | seconds since space started the decode, or −1 |
 
 **Fragment, ASCII pass (ours)**: compute cell id/fraction from `gl_FragCoord` and cell size (`cell·0.6 × cell`). Sample `wave(cellCentre)`, clamp to 0–1, take `l = max(r,g,b)` and `hue = c / max(l, 1e-3)`. Pick the glyph index `floor(min(l, 0.999)·glyphCount)` and read the atlas at `((idx + f.x)/glyphCount, f.y)`. Tint is `mix(hue, white, 0.2)` in dark and `hue·0.55` in light. Output `mix(bg, tint, glyph·(0.35 + 0.65·l)·brightness)`.
@@ -185,7 +185,7 @@ Dependencies: `three`, `@react-three/fiber`, `@react-three/drei` and `zustand` a
   - `resolveTheme`: stored beats system; system light gives light; nothing or invalid gives dark.
   - `themeBootScript()`: run against stub `localStorage` / `matchMedia` / `document`, it sets `data-theme` correctly in each case and falls back to dark when storage throws.
 - `ascii.test.ts`: `GLYPH_RAMP` starts with a space and has unique characters, and `cellSizePx` scales with dpr and keeps the 0.6 aspect.
-- `effects.test.ts`: the kick fades from 1; speed is 1 with no surges, 15 at a surge's start, settles back, stacks, and caps at 30; only a plain fresh space press starts the decode.
+- `effects.test.ts`: the kick fades from 1; speed is 1 with no surges, 6 at a surge's start, settles back, stacks, and caps at 12; only a plain fresh space press starts the decode.
 
 **Checks:** `npm test`, `npm run lint` and `npm run build` all pass.
 

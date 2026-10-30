@@ -1,4 +1,5 @@
-// Home-page interactions: a click sends a surge from that spot, space decodes the screen.
+// Background interactions. On the home page a click sends a surge from that spot and space decodes
+// the screen; on inner pages both sweep the grid paper (see paper.ts).
 // Pure: no React, no three. The shader reads the numbers these produce.
 
 /** Most surges that play at once; older ones are dropped. */
@@ -43,4 +44,12 @@ export function isDecodeKey(e: {
   shiftKey: boolean;
 }): boolean {
   return e.code === "Space" && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+}
+
+/**
+ * Whether an event came from the bare page around the panel (the document, the body or <main>),
+ * so effects never fire from text, links or controls.
+ */
+export function isBackground(target: unknown, doc: { documentElement: unknown; body: unknown }): boolean {
+  return target === doc.documentElement || target === doc.body || (target as { id?: unknown } | null)?.id === "content";
 }

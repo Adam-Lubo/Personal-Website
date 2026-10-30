@@ -81,7 +81,7 @@ All text/background pairs meet 4.5:1. The panel sits on its own near-opaque back
 
 **Pointer**: tracked across the whole window (the canvas sits behind the page and takes no events). It's normalised to −1…1 and smoothed with `maath` `easing.damp2` (smoothTime 0.2s), as in the reference. Touch-drag works the same way on phones. Clicks and space trigger the effects under **Interactions**.
 
-**Interactions** (added 2026-10-29, home page only; both are off on inner pages and with reduced motion)
+**Interactions** (added 2026-10-29, home page only; off with reduced motion. Inner pages have their own, under **Grid paper**)
 - **Click or tap → surge from that spot.** The wave's clock speeds up to 6× and eases back over about 0.7s; the field flares up to 35% brighter; and the sample positions are pushed 30% away from the click point and spring back, so the pattern is punched in and bursts out. Up to 4 surges stack, with the speed capped at 12×. All surge tuning lives in `lib/effects.ts` (toned down from the first version, which felt overwhelming).
 - **Space → decode.** A front sweeps from the screen centre to the edges in about 0.8s. Each cell flickers through random characters for 0.2–0.6s, then resolves. Only a plain, fresh press counts (held keys and modifier keys are ignored), and it prevents the default scroll.
 - Both effects fire only from the bare page around the panel (`<html>`, `<body>` or `<main>`). Clicks on the panel, nav, credits or links, and space while a link or button has focus, do their normal thing.
@@ -90,7 +90,14 @@ All text/background pairs meet 4.5:1. The panel sits on its own near-opaque back
 **Canvas modes** (set per page via `CanvasMode`)
 - `home`: full brightness, pointer steers.
 - `backdrop` (inner pages): brightness × 0.35, and the pointer eases back to centre and is ignored.
-- Switching modes eases over about 0.6s inside the shader (no DOM overlay), so navigation feels continuous. The canvas lives in the root layout and never remounts.
+- Switching modes eases over about 0.6s inside the shader, so navigation feels continuous. The canvas lives in the root layout and never remounts.
+
+**Grid paper** (added 2026-10-30, inner pages; replaces the dimmed wave, which was distracting to read over)
+- In `backdrop` mode a still, faint graph-paper grid covers the wave: a `·` every 5 columns × 3 rows (36px square) and a `+` every 10 × 6 (72px), on the field's character grid, in `--muted` at 50% opacity on `--bg`. It's drawn on a 2D canvas above the wave, inside the canvas root (`GridPaper`).
+- **Arriving** on an inner page, a sweep from the screen centre turns the wave into paper: like the space decode, each cell the front passes flickers through ramp characters for 0.2–0.6s, then settles on its grid character (or blank). Cells the front hasn't reached still show the wave. **Going home** runs it the other way: each cell flickers, then clears to show the wave.
+- While the paper is shown, a **click or tap** on the bare page sweeps from that spot, and **space** sweeps from the centre; each cell flickers and settles back into the grid. Up to 4 sweeps overlap. The same bare-page rule as the home page applies. Space still scrolls, since inner pages are long.
+- The paper draws only while a sweep runs; otherwise it's one still frame, redrawn on resize, theme change and once the font loads. Once it covers the screen, the wave stops rendering (`frameloop="never"`) until the sweep home starts.
+- Timing (front speed 1.3 screen heights per second, as in the shader's decode) and the grid pattern live in `lib/paper.ts`.
 
 **Theme**
 - Dark by default.
@@ -142,9 +149,9 @@ All text/background pairs meet 4.5:1. The panel sits on its own near-opaque back
 
 ## 5. Fallbacks and performance
 
-- **No WebGL / context lost:** `webglOk` goes false and the canvas is removed. The page shows `--bg`, and everything else is plain HTML that works unchanged.
+- **No WebGL / context lost:** `webglOk` goes false and the canvas is removed. The page shows `--bg`, and everything else is plain HTML that works unchanged. Inner pages still get the grid paper, which is a 2D canvas.
 - **Loading:** `Scene` is loaded with `next/dynamic` (`ssr: false`), so the text renders first. The canvas wrapper fades in over 1.2s after the first frame.
-- **Reduced motion:** `frameloop="demand"`. One still frame is drawn at a fixed `time` chosen to show rings (tuned during build). It's redrawn on resize, theme or mode change. The pointer is ignored, `TypedLine` shows the full text, and the cursor doesn't blink.
+- **Reduced motion:** `frameloop="demand"`. One still frame is drawn at a fixed `time` chosen to show rings (tuned during build). It's redrawn on resize, theme or mode change. The pointer is ignored, `TypedLine` shows the full text, and the cursor doesn't blink. The grid paper appears and disappears without sweeps, and clicks and space do nothing on inner pages.
 - **Cost:** one pass, with the wave evaluated once per pixel at its cell centre (cheap). Rendering pauses when the tab is hidden (rAF).
 
 ## 6. Accessibility
@@ -163,7 +170,8 @@ All text/background pairs meet 4.5:1. The panel sits on its own near-opaque back
 - `app/page.tsx` + `page.module.css`: home panel.
 - `app/experience/page.tsx` (+ css): the experience page (§2), with `Education` and `Timeline` from `components/experience/`.
 - `app/gallery/page.tsx`: `ComingSoon` inside a wide panel (`~/adam/gallery`).
-- `components/canvas/AsciiCanvas.tsx` (+ `.module.css`): replaces `PaintCanvas`. Fixed wrapper, fade-in, renders `Scene` when WebGL is OK.
+- `components/canvas/AsciiCanvas.tsx` (+ `.module.css`): replaces `PaintCanvas`. Fixed wrapper, fade-in, renders `Scene` when WebGL is OK, and `GridPaper` on top.
+- `components/canvas/GridPaper.tsx` (+ css): the inner pages' grid paper and its sweeps (**Grid paper**, §3).
 - `components/canvas/Scene.tsx`: `<Canvas>`, `PerformanceMonitor`, frameloop by reduced motion, the plane + material, pointer and brightness easing.
 - `components/canvas/WaveAsciiMaterial.ts`: §4.
 - `components/canvas/glyph-atlas.ts`: §4.
@@ -174,10 +182,11 @@ All text/background pairs meet 4.5:1. The panel sits on its own near-opaque back
 - `components/site/Credits.tsx` (+ css): §2.
 - `components/home/TypedLine.tsx` (+ css): block cursor. Optional `startInView`, and `cursor="while-typing"` for a solid cursor that leaves when done (experience page).
 - `components/stub/ComingSoon.tsx` (+ css): monospace, inside `Panel`.
-- `lib/store.ts`: `canvasMode`, `theme`, `webglOk` and their setters.
+- `lib/store.ts`: `canvasMode`, `theme`, `webglOk`, `waveCovered` and their setters.
 - `lib/theme.ts`: `Theme`, `STORAGE_KEY`, `resolveTheme(stored, prefersLight)`, `themeBootScript()`, `THEME_BG` (per-theme background as 0–1 RGB for the shader).
 - `lib/ascii.ts`: `GLYPH_RAMP`, `CELL_HEIGHT_PX`, `CELL_ASPECT`, `cellSizePx(dpr)`.
-- `lib/effects.ts`: `surgeKick(age)`, `surgeSpeed(ages)`, `isDecodeKey(event)` and the effect limits.
+- `lib/effects.ts`: `surgeKick(age)`, `surgeSpeed(ages)`, `isDecodeKey(event)`, `isBackground(target, document)` and the effect limits.
+- `lib/paper.ts`: `gridChar`, `cellHold`, `sweepAge`, `sweepLifetime` and the sweep limits.
 - `lib/experience.ts`: `ROLES`, `EDUCATION` and `range(role)` for the experience page.
 - `lib/useReducedMotion.ts`: unchanged.
 - `README.md`: new description, and a credits section listing all four sources with full URLs (the kishimisu tutorial and Shadertoy, the pmndrs example, daoho.dev with its repo, and ascii-sharks).
@@ -194,7 +203,8 @@ Dependencies: `three`, `@react-three/fiber`, `@react-three/drei` and `zustand` a
   - `resolveTheme`: stored beats system; system light gives light; nothing or invalid gives dark.
   - `themeBootScript()`: run against stub `localStorage` / `matchMedia` / `document`, it sets `data-theme` correctly in each case and falls back to dark when storage throws.
 - `ascii.test.ts`: `GLYPH_RAMP` starts with a space and has unique characters, and `cellSizePx` scales with dpr and keeps the 0.6 aspect.
-- `effects.test.ts`: the kick fades from 1; speed is 1 with no surges, 6 at a surge's start, settles back, stacks, and caps at 12; only a plain fresh space press starts the decode.
+- `effects.test.ts`: the kick fades from 1; speed is 1 with no surges, 6 at a surge's start, settles back, stacks, and caps at 12; only a plain fresh space press starts the decode; `isBackground` accepts only the document, body and `<main>`.
+- `paper.test.ts`: the grid puts `+` and `·` where expected with square spacing; holds stay within 0.2–0.6s; a sweep's age is 0 at its origin and negative before the front arrives; its lifetime lets every corner settle and runs longer from a corner than from the centre.
 - `experience.test.ts`: `range` gives `–now` while ongoing, drops the repeated year within one year and keeps both across years; `ROLES` runs newest first with unique slugs.
 
 **Checks:** `npm test`, `npm run lint` and `npm run build` all pass.

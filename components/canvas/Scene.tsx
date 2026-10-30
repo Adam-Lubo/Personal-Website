@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { cellSizePx } from "@/lib/ascii";
 import {
   DECODE_LIFETIME,
+  isBackground,
   isDecodeKey,
   MAX_SURGES,
   SURGE_FLARE,
@@ -28,10 +29,6 @@ const CENTRE = new THREE.Vector2();
 const STILL_TIME = 2.2;
 
 const seconds = () => performance.now() / 1000;
-
-// Effects fire only from the bare page around the panel, never from text, links or controls.
-const isBackground = (target: EventTarget | null) =>
-  target === document.documentElement || target === document.body || (target as Element | null)?.id === "content";
 
 interface Surge {
   /** CSS px from the top-left, where the click landed. */
@@ -57,11 +54,11 @@ function AsciiPlane({ reduced, onReady }: { reduced: boolean; onReady: () => voi
     if (reduced) return;
     const onHome = () => useSite.getState().canvasMode === "home";
     const down = (e: PointerEvent) => {
-      if (e.button !== 0 || !onHome() || !isBackground(e.target)) return;
+      if (e.button !== 0 || !onHome() || !isBackground(e.target, document)) return;
       surges.current = [{ x: e.clientX, y: e.clientY, start: seconds() }, ...surges.current].slice(0, MAX_SURGES);
     };
     const key = (e: KeyboardEvent) => {
-      if (!isDecodeKey(e) || !onHome() || !isBackground(e.target)) return;
+      if (!isDecodeKey(e) || !onHome() || !isBackground(e.target, document)) return;
       e.preventDefault();
       decodeStart.current = seconds();
     };
@@ -130,6 +127,8 @@ function AsciiPlane({ reduced, onReady }: { reduced: boolean; onReady: () => voi
 export default function Scene({ onReady }: { onReady: () => void }) {
   const reduced = useReducedMotion();
   const setWebglOk = useSite((s) => s.setWebglOk);
+  // Under the grid paper there's nothing to see, so stop drawing until it starts to lift.
+  const covered = useSite((s) => s.waveCovered);
   // Sharp characters want real device pixels; drop toward 1 if the GPU struggles.
   const [maxDpr] = useState(() => Math.min(window.devicePixelRatio || 1, 2));
   const [dpr, setDpr] = useState(maxDpr);
@@ -139,7 +138,7 @@ export default function Scene({ onReady }: { onReady: () => void }) {
       dpr={dpr}
       flat
       linear
-      frameloop={reduced ? "demand" : "always"}
+      frameloop={reduced ? "demand" : covered ? "never" : "always"}
       // The canvas sits behind the page, so read the pointer from the whole document.
       eventSource={document.documentElement}
       eventPrefix="client"

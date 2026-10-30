@@ -1,0 +1,83 @@
+.timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Year, rail, role. Rows space out with bottom padding, not a gap, so the rail runs through it. */
+.row {
+  display: grid;
+  grid-template-columns: 4ch 2ch 1fr;
+  column-gap: 1.5ch;
+  padding-bottom: 1.4rem;
+}
+
+.row:last-child {
+  padding-bottom: 0;
+}
+
+.year,
+.muted,
+.date {
+  color: var(--muted);
+}
+
+.rail {
+  position: relative;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* Starts one line (the panel's 1.7 line height) below the marker and is clipped at the row's end. */
+.bars {
+  position: absolute;
+  top: 1.7em;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+  white-space: pre;
+}
+
+.live {
+  color: var(--fg);
+  animation: pulse 2.4s ease-in-out infinite;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  column-gap: 2ch;
+}
+
+.org {
+  font-weight: 500;
+}
+
+.date {
+  white-space: nowrap;
+}
+
+.summary {
+  padding-top: 0.2rem;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live {
+    animation: none;
+  }
+}

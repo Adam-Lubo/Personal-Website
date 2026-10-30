@@ -19,6 +19,11 @@
   animation: blink 1.1s steps(1) infinite;
 }
 
+/* A cursor that's mid-line doesn't blink, as in a terminal. */
+.solid {
+  animation: none;
+}
+
 .sr {
   position: absolute;
   width: 1px;

@@ -24,11 +24,11 @@ The Monet theme is dropped. The home page becomes a full-screen animated shader 
 
 **Success criteria**
 - A first-time visitor has a "whoa" moment within about 3 seconds.
-- A recruiter reaches the projects within two clicks on any device.
+- A recruiter reaches the experience page within two clicks on any device.
 - All text is readable at all times (WCAG AA contrast) in both themes.
 - The site works fully without WebGL, on low-end phones, and with `prefers-reduced-motion`.
 
-**Out of scope:** real projects and gallery content (stay as placeholders), blog, CMS, analytics, sound.
+**Out of scope:** real gallery content (stays a placeholder), blog, CMS, analytics, sound.
 
 ## 2. Look
 
@@ -46,7 +46,14 @@ The Monet theme is dropped. The home page becomes a full-screen animated shader 
 - Contents, in order: the typed tagline (muted) with a blinking block cursor, then "Hi, I'm Adam.", the one-line bio, and links `github / linkedin / résumé`. The copy is today's placeholder copy, carried over.
 - Position: left of centre, `left: max(16px, 20vw)`, top about 50vh, max width 34rem. Below 640px it spans the width with 16px gutters and sits just above the bottom edge, clear of the `credits` word.
 
-**Nav**: fixed, centred at the top, 13px lowercase monospace: `home · projects · gallery · ☼`. The current page is bold, the others at 60% opacity. The last item is the theme toggle.
+**Nav**: fixed, centred at the top, 13px lowercase monospace: `home · experience · gallery · ☼`. The current page is bold, the others at 60% opacity. The last item is the theme toggle.
+
+**Experience page** (added 2026-10-30; replaces the projects placeholder, and `/projects` redirects to `/experience`)
+- One wide panel, `~/adam/experience`: the title, links `github / linkedin`, then two sections, each headed by a muted command that types in once.
+- `$ cat education.txt`: the school in bold, the degree muted, then labelled rows: `graduation 2028.05 (expected)`, `honors`, `awards`.
+- `$ git log --graph`: a timeline, newest first. Each row has the start year (on the first role of that year), a rail of `│` bars with a `●` for ongoing roles (softly pulsing) or a `○` for past ones, then the role: org in bold with its dates on the right, title · place muted, and a one-line summary.
+- The summaries type in once they're on screen. Those visible at load start after the second command, 220ms apart; ones scrolled to later start almost at once. A solid cursor shows only while a line is typing.
+- No expandable details, projects or skills: just the one-liners. Content lives in `lib/experience.ts`.
 
 **Credits**: kept discreet. Only a tiny, faint word, `credits` (11px, no box), sits fixed in the bottom-right corner. Hovering it, focusing it with the keyboard, or tapping it on a touch screen reveals the full line just above it, in a small panel-style box: `shader: kishimisu via pmndrs · inspired by daoho.dev & ascii-sharks`. Tapping or clicking elsewhere, or pressing Escape, closes it. The button carries `aria-expanded`. Each name links to its source:
 - kishimisu: the tutorial video
@@ -154,7 +161,8 @@ All text/background pairs meet 4.5:1. The panel sits on its own near-opaque back
 - `app/layout.tsx`: Plex Mono, theme boot script, `Nav`, `AsciiCanvas`, `Credits`, `<main>`.
 - `app/globals.css`: tokens from §2, base styles.
 - `app/page.tsx` + `page.module.css`: home panel.
-- `app/projects/page.tsx`, `app/gallery/page.tsx`: `ComingSoon` inside a wide panel (`~/adam/projects`).
+- `app/experience/page.tsx` (+ css): the experience page (§2), with `Education` and `Timeline` from `components/experience/`.
+- `app/gallery/page.tsx`: `ComingSoon` inside a wide panel (`~/adam/gallery`).
 - `components/canvas/AsciiCanvas.tsx` (+ `.module.css`): replaces `PaintCanvas`. Fixed wrapper, fade-in, renders `Scene` when WebGL is OK.
 - `components/canvas/Scene.tsx`: `<Canvas>`, `PerformanceMonitor`, frameloop by reduced motion, the plane + material, pointer and brightness easing.
 - `components/canvas/WaveAsciiMaterial.ts`: §4.
@@ -164,12 +172,13 @@ All text/background pairs meet 4.5:1. The panel sits on its own near-opaque back
 - `components/nav/Nav.tsx` (+ css): restyled, with the "pond" label renamed to "home".
 - `components/theme/ThemeToggle.tsx` (+ css): replaces `LightToggle`.
 - `components/site/Credits.tsx` (+ css): §2.
-- `components/home/TypedLine.tsx` (+ css): block cursor.
+- `components/home/TypedLine.tsx` (+ css): block cursor. Optional `startInView`, and `cursor="while-typing"` for a solid cursor that leaves when done (experience page).
 - `components/stub/ComingSoon.tsx` (+ css): monospace, inside `Panel`.
 - `lib/store.ts`: `canvasMode`, `theme`, `webglOk` and their setters.
 - `lib/theme.ts`: `Theme`, `STORAGE_KEY`, `resolveTheme(stored, prefersLight)`, `themeBootScript()`, `THEME_BG` (per-theme background as 0–1 RGB for the shader).
 - `lib/ascii.ts`: `GLYPH_RAMP`, `CELL_HEIGHT_PX`, `CELL_ASPECT`, `cellSizePx(dpr)`.
 - `lib/effects.ts`: `surgeKick(age)`, `surgeSpeed(ages)`, `isDecodeKey(event)` and the effect limits.
+- `lib/experience.ts`: `ROLES`, `EDUCATION` and `range(role)` for the experience page.
 - `lib/useReducedMotion.ts`: unchanged.
 - `README.md`: new description, and a credits section listing all four sources with full URLs (the kishimisu tutorial and Shadertoy, the pmndrs example, daoho.dev with its repo, and ascii-sharks).
 - `docs/specs/2026-10-28-monet-site-design.md`: status set to "Superseded by 2026-10-29-ascii-home-design.md".
@@ -186,6 +195,7 @@ Dependencies: `three`, `@react-three/fiber`, `@react-three/drei` and `zustand` a
   - `themeBootScript()`: run against stub `localStorage` / `matchMedia` / `document`, it sets `data-theme` correctly in each case and falls back to dark when storage throws.
 - `ascii.test.ts`: `GLYPH_RAMP` starts with a space and has unique characters, and `cellSizePx` scales with dpr and keeps the 0.6 aspect.
 - `effects.test.ts`: the kick fades from 1; speed is 1 with no surges, 6 at a surge's start, settles back, stacks, and caps at 12; only a plain fresh space press starts the decode.
+- `experience.test.ts`: `range` gives `–now` while ongoing, drops the repeated year within one year and keeps both across years; `ROLES` runs newest first with unique slugs.
 
 **Checks:** `npm test`, `npm run lint` and `npm run build` all pass.
 

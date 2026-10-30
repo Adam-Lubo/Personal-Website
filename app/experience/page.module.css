@@ -1,0 +1,33 @@
+.title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 500;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0.3rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.links li + li::before {
+  content: "/";
+  margin: 0 0.6em;
+  color: var(--muted);
+}
+
+.links a {
+  text-underline-offset: 3px;
+}
+
+.links a:hover,
+.links a:focus-visible {
+  text-decoration-thickness: 2px;
+}
+
+.command {
+  margin: 2.2rem 0 1.1rem;
+  color: var(--muted);
+}

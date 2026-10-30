@@ -1,0 +1,22 @@
+.school {
+  font-weight: 500;
+}
+
+.muted,
+.fact dt {
+  color: var(--muted);
+}
+
+.facts {
+  margin: 0.6rem 0 0;
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: 10ch 1fr;
+  column-gap: 2ch;
+}
+
+.fact dd {
+  margin: 0;
+}

@@ -46,7 +46,7 @@ The Monet theme is dropped. The home page becomes a full-screen animated shader 
 - Contents, in order: the typed tagline (muted) with a blinking block cursor, then "Hi, I'm Adam.", the one-line bio, and links `github / linkedin / résumé`. The copy is today's placeholder copy, carried over.
 - Position: left of centre, `left: max(16px, 20vw)`, top about 50vh, max width 34rem. Below 640px it spans the width with 16px gutters and sits just above the bottom edge, clear of the `credits` word.
 
-**Nav**: fixed, centred at the top, 13px lowercase monospace: `home · experience · gallery · ☼`. The current page is bold, the others at 60% opacity. The last item is the theme toggle.
+**Nav**: fixed, centred at the top, 13px lowercase monospace: `home · experience · gallery · ◐`. The current page is bold, the others at 60% opacity. The last item is the theme toggle: a 12px half-filled circle (SVG, so it doesn't depend on font coverage), right half filled in dark and turned half a turn over 0.4s to the left half in light (changed 2026-10-30 from ☼/☾ text glyphs, which fell back to another font). Its angle follows `data-theme` in CSS, so it's right before hydration.
 
 **Experience page** (added 2026-10-30; replaces the projects placeholder, and `/projects` redirects to `/experience`)
 - One wide panel, `~/adam/experience`: the title, links `github / linkedin`, then two sections, each headed by a muted command that types in once.

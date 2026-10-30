@@ -1,9 +1,11 @@
 .toggle {
+  display: inline-flex;
+  align-items: center;
   font: inherit;
   color: inherit;
   background: none;
   border: 0;
-  padding: 0 0.2em;
+  padding: 0.2em;
   cursor: pointer;
   opacity: 0.6;
   transition: opacity 0.2s;
@@ -14,14 +16,20 @@
   opacity: 1;
 }
 
-.moon {
-  display: none;
+/* Right half filled in dark, turned to the left half in light. */
+.icon {
+  display: block;
+  width: 12px;
+  height: 12px;
+  transition: transform 0.4s ease;
 }
 
-:global([data-theme="light"]) .sun {
-  display: none;
+:global([data-theme="light"]) .icon {
+  transform: rotate(180deg);
 }
 
-:global([data-theme="light"]) .moon {
-  display: inline;
+@media (prefers-reduced-motion: reduce) {
+  .icon {
+    transition: none;
+  }
 }

@@ -38,9 +38,9 @@ function worstOutside(w: World) {
 }
 
 describe("World", () => {
-  it("gives phones 3 jellies and wider screens 5", () => {
-    expect(world(1, 400, 800).jellies).toHaveLength(3);
-    expect(world(1, 1200, 800).jellies).toHaveLength(5);
+  it("gives phones 5 jellies and wider screens 7", () => {
+    expect(world(1, 400, 800).jellies).toHaveLength(5);
+    expect(world(1, 1200, 800).jellies).toHaveLength(7);
   });
 
   it("spawns every bell on screen with none overlapping", () => {
@@ -122,6 +122,6 @@ describe("World", () => {
       expect(j.y).toBeCloseTo(y, 6);
     });
     w.resize(500, H);
-    expect(w.jellies).toHaveLength(3);
+    expect(w.jellies).toHaveLength(5);
   });
 });

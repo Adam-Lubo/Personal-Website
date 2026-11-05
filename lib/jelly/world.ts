@@ -19,11 +19,11 @@ const RESTITUTION = 0.55;
 const TURN_RATE = 0.55;
 const SNOW = 70;
 
-export const jellyCount = (width: number) => (width < PHONE_WIDTH ? 3 : 5);
+export const jellyCount = (width: number) => (width < PHONE_WIDTH ? 5 : 7);
 export const jellyDepth = (i: number, n: number) => (n > 1 ? 0.3 + (0.7 * i) / (n - 1) : 1);
-/** A jelly's size follows the screen's shorter side (counting the width at 70%) and its depth. */
+/** A jelly's size follows the screen's shorter side (counting the width at 80%) and its depth. */
 export const jellyRadius = (width: number, height: number, z: number) =>
-  Math.min(height, width * 0.7) * 0.17 * (0.5 + 0.6 * z);
+  Math.min(height, width * 0.8) * 0.15 * (0.5 + 0.6 * z);
 
 /** A ring spreading out from a click. It reaches each jelly once. */
 export interface Ring {

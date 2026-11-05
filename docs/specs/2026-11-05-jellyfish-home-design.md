@@ -41,8 +41,8 @@ No DOM, canvas or React in this folder, so all of it is unit-testable. Units are
 **Clock.** Fixed step of 1/60 s. Each frame runs as many steps as the elapsed time needs, at most 4; any backlog beyond that is dropped.
 
 **Population.**
-- Count: 5, or 3 when the canvas is narrower than 640 px.
-- Jelly *i* of *N* gets depth `z = 0.3 + 0.7·i/(N−1)` (`z = 1` when *N* is 1), size `R = min(H, 0.7·W) · 0.17 · (0.5 + 0.6·z)` and brightness `0.55 + 0.45·z`. *R* is the bell's half-width at rest.
+- Count: 7, or 5 when the canvas is narrower than 640 px.
+- Jelly *i* of *N* gets depth `z = 0.3 + 0.7·i/(N−1)` (`z = 1` when *N* is 1), size `R = min(H, 0.8·W) · 0.15 · (0.5 + 0.6·z)` and brightness `0.55 + 0.45·z`. *R* is the bell's half-width at rest.
 - Start positions: rejection-sampled with `x ∈ [1.3R, W−1.3R]`, `y ∈ [1.4R, H−2R]`, rejecting any spot within `1.15·(Rᵢ+Rⱼ)` of an earlier jelly, up to 80 tries.
 - Start heading: `(u−0.5)·2.4` rad from straight up. Beat phase random, beat period 2.4–3.8 s, colour offset `i/N` (see §3).
 - Randomness comes from a seeded generator. The site seeds it from `Math.random()` (a new layout each visit); tests pass a fixed seed.
@@ -257,7 +257,7 @@ Here `a` is the distance across the body and `f` the distance toward the top of 
   - the spawn has no overlapping bells and all inside the screen
   - over 60 simulated seconds, no bell leaves the screen by more than 1 px and no pair overlaps by more than 5% of the smaller radius
   - a ring hits each jelly once, pushes it away from the click, and moves its colour target on by 1/9
-  - width 400 gives 3 jellies and width 1200 gives 5
+  - width 400 gives 5 jellies and width 1200 gives 7
   - with no ring, colour targets never change.
 - Existing tests stay, with `effects` and `ascii` trimmed to match.
 

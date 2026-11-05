@@ -4,7 +4,7 @@ import { Panel } from "@/components/panel/Panel";
 import styles from "./page.module.css";
 
 // PLACEHOLDER copy: swap in your own tagline, bio and links.
-//const TAGLINE = "the light never holds still,\nso neither do I.";
+const TAGLINE = "Petit à petit, l'oiseau fait son nid.";
 
 export default function Home() {
   return (
@@ -12,9 +12,9 @@ export default function Home() {
       <CanvasMode mode="home" />
       <h1 className={styles.srOnly}>Adam Lubomirski</h1>
       <Panel label="~/adam" variant="home">
-        {/* <div className={styles.tagline}>
+        <div className={styles.tagline}>
           <TypedLine text={TAGLINE} />
-        </div> */}
+        </div>
         <p>Hi, I&rsquo;m Adam Lubomirski.</p>
         <p>CS @ UMass Amherst.</p>
         <p>I work at the intersection of research, engineering, and startups. Basically, wherever interesting problems can be solved with AI.</p>

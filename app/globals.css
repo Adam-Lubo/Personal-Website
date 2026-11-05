@@ -1,11 +1,13 @@
 /* Theme tokens. Dark is the default; lib/theme.ts sets data-theme before paint.
-   Keep --bg in step with THEME_BG in lib/theme.ts, which the shader uses. */
+   Keep --bg in step with THEME_BG in lib/theme.ts, which the jellies canvas uses.
+   The home panel is more see-through, so the jellies show dimmed beneath it. */
 :root {
   color-scheme: dark;
   --bg: #141415;
   --fg: #e9e6df;
   --muted: #9a978f;
   --panel-bg: rgb(20 20 21 / 0.94);
+  --panel-bg-home: rgb(20 20 21 / 0.72);
   --panel-border: #333336;
 }
 
@@ -15,6 +17,7 @@
   --fg: #1d1c1a;
   --muted: #6a6761;
   --panel-bg: rgb(242 240 235 / 0.94);
+  --panel-bg-home: rgb(242 240 235 / 0.8);
   --panel-border: #cfcac0;
 }
 

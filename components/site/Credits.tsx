@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import styles from "./Credits.module.css";
 
 /**
- * A tiny "credits" word in the corner. Hovering or focusing it shows where the animation
- * and the look come from; tapping toggles it on touch screens. Full sources are in the README.
+ * A tiny "credits" word in the corner. Hovering or focusing it shows where the jellies'
+ * look comes from; tapping toggles it on touch screens. Full sources are in the README.
  */
 export function Credits() {
   const [open, setOpen] = useState(false);
@@ -30,9 +30,7 @@ export function Credits() {
     <div ref={root} className={styles.credits} data-open={open}>
       <div className={styles.reveal} id="credits-line">
         <p className={styles.line}>
-          shader: <a href="https://www.youtube.com/watch?v=f4s1h2YETNY">kishimisu</a> via{" "}
-          <a href="https://github.com/pmndrs/examples/tree/main/examples/shader-hmr">pmndrs</a> · inspired by{" "}
-          <a href="https://github.com/Dao-Ho/portfolio">daoho.dev</a> &amp;{" "}
+          inspired by <a href="https://github.com/Dao-Ho/portfolio">daoho.dev</a> &amp;{" "}
           <a href="https://github.com/stackedlol/ascii-sharks">ascii-sharks</a>
         </p>
       </div>

@@ -21,6 +21,7 @@
 
 .home {
   position: fixed;
+  background: var(--panel-bg-home);
   left: max(16px, 20vw);
   top: max(5.5rem, 46vh);
   width: min(34rem, calc(100vw - 32px));

@@ -18,18 +18,18 @@ const FLICKER_ALPHA = 0.8;
 /** Flickering cells change character this many times a second. */
 const FLICKER_RATE = 24;
 
-/** off: nothing drawn (home). in: the wave sweeping into paper. on: paper. out: paper sweeping back to the wave. */
+/** off: nothing drawn (home). in: the jellies sweeping into paper. on: paper. out: paper sweeping back to the jellies. */
 type Phase = "off" | "in" | "on" | "out";
 
 const seconds = () => performance.now() / 1000;
 const centre = (): Sweep => ({ x: window.innerWidth / 2, y: window.innerHeight / 2, start: seconds() });
 
 /**
- * Inner pages' background: a still, faint grid of · and + on the ASCII field's character grid, drawn
- * on a 2D canvas above the wave. Entering an inner page sweeps the wave into the grid from the centre,
- * like the home page's space decode; going home sweeps it back out. While it's shown, a click on the
- * bare page sweeps from that spot and space sweeps from the centre. It draws only while a sweep runs,
- * and once it covers the screen the wave beneath stops rendering. It needs no WebGL.
+ * Inner pages' background: a still, faint grid of · and + on an ASCII character grid, drawn on a 2D
+ * canvas above the jellies. Entering an inner page sweeps the jellies into the grid from the centre;
+ * going home sweeps it back out. While it's shown, a click on the bare page sweeps from that spot and
+ * space sweeps from the centre. It draws only while a sweep runs, and once it covers the screen the
+ * jellies beneath stop drawing.
  */
 export function GridPaper() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -39,7 +39,7 @@ export function GridPaper() {
     const canvas = ref.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
-    const { setWaveCovered } = useSite.getState();
+    const { setBackdropCovered } = useSite.getState();
 
     let phase: Phase = "off";
     /** The sweep into or out of paper, while one runs. */
@@ -66,7 +66,7 @@ export function GridPaper() {
         transition = null;
         if (phase === "in") {
           phase = "on";
-          setWaveCovered(true);
+          setBackdropCovered(true);
         } else if (phase === "out") {
           phase = "off";
         }
@@ -141,9 +141,9 @@ export function GridPaper() {
       if (mode === "backdrop" && (phase === "off" || phase === "out")) {
         phase = reduced ? "on" : "in";
         transition = reduced ? null : centre();
-        if (reduced) setWaveCovered(true);
+        if (reduced) setBackdropCovered(true);
       } else if (mode === "home" && (phase === "on" || phase === "in")) {
-        setWaveCovered(false);
+        setBackdropCovered(false);
         phase = reduced ? "off" : "out";
         transition = reduced ? null : centre();
       } else {
@@ -187,7 +187,7 @@ export function GridPaper() {
       window.removeEventListener("pointerdown", down);
       window.removeEventListener("keydown", key);
       window.removeEventListener("resize", redraw);
-      setWaveCovered(false);
+      setBackdropCovered(false);
     };
   }, [reduced]);
 

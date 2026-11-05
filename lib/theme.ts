@@ -1,11 +1,11 @@
-// Dark/light theme. Pure: no React, no three.
+// Dark/light theme. Pure: no React.
 // Dark by default; a light system preference wins on first visit; a saved choice always wins.
 
 export type Theme = "dark" | "light";
 
 export const STORAGE_KEY = "theme";
 
-/** Background per theme as 0–1 sRGB, for the shader. Keep in step with --bg in globals.css. */
+/** Background per theme as 0–1 sRGB, for the jellies canvas. Keep in step with --bg in globals.css. */
 export const THEME_BG: Record<Theme, [number, number, number]> = {
   dark: [0x14 / 255, 0x14 / 255, 0x15 / 255],
   light: [0xf2 / 255, 0xf0 / 255, 0xeb / 255],

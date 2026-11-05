@@ -166,7 +166,8 @@ Here `a` is the distance across the body and `f` the distance toward the top of 
 
 **Dimming under text.**
 - Elements with `data-jelly-dim` are measured on resize and every 30 frames.
-- Each cell, ring glyph and speck is multiplied by `0.3 + 0.7·smoothstep(0, 4 cells, distance to the nearest box)`.
+- Each cell, ring glyph and speck is multiplied by `DIM + (1 − DIM)·smoothstep(0, 4 cells, distance to the nearest box)`.
+- DIM is 0.3 in dark and 0.2 in light. Ink darkens what's under the text more than glow brightens it, so light dims further to keep muted text above AA (see §5).
 
 **Compose.**
 - Fill the background, then draw the layer.
@@ -203,9 +204,11 @@ Here `a` is the distance across the body and `f` the distance toward the top of 
 
 **Panel.**
 - `Panel` with `variant="home"` gets `data-jelly-dim`.
-- Its background becomes a new token `--panel-bg-home`: `rgb(20 20 21 / 0.72)` in dark, `rgb(242 240 235 / 0.72)` in light.
+- Its background becomes a new token `--panel-bg-home`: `rgb(20 20 21 / 0.72)` in dark, `rgb(242 240 235 / 0.8)` in light.
 - Inner-page panels keep `--panel-bg` (94%).
-- AA contrast is checked over a bright jelly in both themes during the build.
+- AA contrast was checked during the build against the brightest (dark theme) or darkest (light theme) jelly cell on screen, dimmed as if under the panel.
+  - At 72% in both themes, light theme's muted text fell to 4.5:1, right at the limit.
+  - Hence 80% and DIM 0.2 in light.
 
 **Accessibility.** The canvas root stays `aria-hidden`. Nothing else changes from the ASCII spec §6.
 

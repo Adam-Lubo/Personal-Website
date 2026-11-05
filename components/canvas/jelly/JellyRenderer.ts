@@ -1,0 +1,409 @@
+import { inkRamp, paletteAt, type Ramp } from "@/lib/jelly/colour";
+import { bellFrame, type BellFrame, type Jelly } from "@/lib/jelly/jelly";
+import { clamp, hash3, smoothstep, TAU } from "@/lib/jelly/maths";
+import type { World } from "@/lib/jelly/world";
+import { THEME_BG, type Theme } from "@/lib/theme";
+
+/** Near-square cells, CSS px, each drawn as one glow tile with a glyph etched in. */
+export const CELL_W = 10;
+export const CELL_H = 11;
+const GLYPH_PX = 9;
+/** Etched glyphs, from the faintest tile to the brightest. */
+const ETCH = ".:+*x%#@";
+/**
+ * How visible a jelly stays under page text, and over how many cells it eases back in around it.
+ * Ink on paper darkens what's under the text more than glow does, so light theme dims further to keep
+ * the panel's muted text above WCAG AA.
+ */
+const DIM: Record<Theme, number> = { dark: 0.3, light: 0.2 };
+const DIM_EASE = 4 * CELL_W;
+/** Each colour ramp becomes a lookup table of this many steps (+1). */
+const RAMP_STEPS = 48;
+const ARM = 1;
+const TENTACLE = 2;
+
+/** A page element the jellies fade under, in canvas (= viewport) CSS px. */
+export interface DimBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+const css = (c: number[]) => `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
+
+/** A ramp as RAMP_STEPS + 1 CSS colours, so drawing never builds strings per cell. */
+function rampTable(ramp: Ramp): string[] {
+  const out: string[] = [];
+  for (let i = 0; i <= RAMP_STEPS; i++) {
+    const x = (i / RAMP_STEPS) * 3;
+    const k = Math.min(2, Math.floor(x));
+    const f = x - k;
+    const a = ramp[k];
+    const b = ramp[k + 1];
+    out.push(css([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]));
+  }
+  return out;
+}
+
+/** A line glyph along a direction on screen, in 45° bands. */
+function lineGlyph(dx: number, dy: number): string {
+  let a = Math.atan2(dy, dx);
+  if (a < 0) a += Math.PI;
+  if (a < Math.PI / 8 || a >= (7 * Math.PI) / 8) return "-";
+  if (a < (3 * Math.PI) / 8) return "\\";
+  if (a < (5 * Math.PI) / 8) return "|";
+  return "/";
+}
+
+// Scratch outputs of ellipseDistance, so the per-cell loop allocates nothing.
+let sd = 0;
+let sna = 0;
+let snf = 0;
+
+/**
+ * Approximate signed distance (px) from body point (a, f) to an ellipse centred at (ca, cf) with radii
+ * (ra, rf), and its outward normal in body space. Negative inside.
+ */
+function ellipseDistance(a: number, f: number, ca: number, cf: number, ra: number, rf: number): void {
+  const qa = (a - ca) / ra;
+  const qf = (f - cf) / rf;
+  const k = Math.hypot(qa, qf) || 1e-6;
+  const ga = qa / (ra * k);
+  const gf = qf / (rf * k);
+  const g = Math.hypot(ga, gf) || 1e-6;
+  sd = (k - 1) / g;
+  sna = ga / g;
+  snf = gf / g;
+}
+
+/** Half a cell, measured across a line whose body-space normal is (na, nf): lines come out a cell wide. */
+const band = (b: BellFrame, na: number, nf: number) =>
+  0.5 * (Math.abs(b.sx * na + b.fx * nf) * CELL_W + Math.abs(b.sy * na + b.fy * nf) * CELL_H);
+
+const line = (d: number, width: number) => Math.exp(-((d / width) ** 2));
+
+/**
+ * Draws the jellies' world onto a 2D canvas as glow tiles on a character grid: first each jelly is
+ * stamped into per-cell buffers, then every lit cell is drawn as a tinted tile with a glyph etched in,
+ * and in dark theme a cheap bloom is added on top. Light theme draws the same tiles as ink on paper.
+ */
+export class JellyRenderer {
+  /** Page text the jellies fade under; the owner re-measures it. */
+  dimBoxes: DimBox[] = [];
+  /** How many soft copies the bloom adds (3, or 2 when frames run slow). */
+  bloomLevels = 3;
+
+  private readonly layer = document.createElement("canvas");
+  private readonly lctx: CanvasRenderingContext2D;
+  private readonly blurs = [0, 1, 2, 3].map(() => document.createElement("canvas"));
+  private font = "monospace";
+  private width = 0;
+  private height = 0;
+  private dpr = 1;
+  private cols = 0;
+  private rows = 0;
+  private dim = DIM.dark;
+
+  // Per-cell buffers: the bell's summed light, its strongest single contribution, which jelly that
+  // was and the glyph hash pinned to its body; and the strands' light, kind, direction and owner.
+  private bell = new Float32Array(0);
+  private bellTop = new Float32Array(0);
+  private bellOwner = new Uint8Array(0);
+  private bellHash = new Float32Array(0);
+  private strand = new Float32Array(0);
+  private strandKind = new Uint8Array(0);
+  private strandDx = new Float32Array(0);
+  private strandDy = new Float32Array(0);
+  private strandOwner = new Uint8Array(0);
+
+  private constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly ctx: CanvasRenderingContext2D,
+  ) {
+    const lctx = this.layer.getContext("2d");
+    if (!lctx) throw new Error("no 2D context");
+    this.lctx = lctx;
+  }
+
+  /** A renderer for this canvas, or null if the browser can't give it a 2D context. */
+  static create(canvas: HTMLCanvasElement): JellyRenderer | null {
+    try {
+      const ctx = canvas.getContext("2d", { alpha: false });
+      return ctx ? new JellyRenderer(canvas, ctx) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  setFont(family: string): void {
+    this.font = family || "monospace";
+  }
+
+  resize(width: number, height: number, dpr: number): void {
+    this.width = width;
+    this.height = height;
+    this.dpr = dpr;
+    const pw = Math.max(1, Math.round(width * dpr));
+    const ph = Math.max(1, Math.round(height * dpr));
+    this.canvas.width = this.layer.width = pw;
+    this.canvas.height = this.layer.height = ph;
+    this.blurs.forEach((b, i) => {
+      b.width = Math.max(1, Math.ceil(pw / 2 ** (i + 1)));
+      b.height = Math.max(1, Math.ceil(ph / 2 ** (i + 1)));
+    });
+    this.cols = Math.ceil(width / CELL_W);
+    this.rows = Math.ceil(height / CELL_H);
+    const n = this.cols * this.rows;
+    this.bell = new Float32Array(n);
+    this.bellTop = new Float32Array(n);
+    this.bellOwner = new Uint8Array(n);
+    this.bellHash = new Float32Array(n);
+    this.strand = new Float32Array(n);
+    this.strandKind = new Uint8Array(n);
+    this.strandDx = new Float32Array(n);
+    this.strandDy = new Float32Array(n);
+    this.strandOwner = new Uint8Array(n);
+  }
+
+  render(world: World, theme: Theme): void {
+    if (!this.cols || !this.rows) return;
+    this.bell.fill(0);
+    this.bellTop.fill(0);
+    this.strand.fill(0);
+    world.jellies.forEach((j, owner) => {
+      this.stampBell(j, owner);
+      this.stampStrands(j, owner);
+    });
+
+    const dark = theme === "dark";
+    this.dim = DIM[theme];
+    const themed = (r: Ramp) => (dark ? r : inkRamp(r));
+    const ramps = world.jellies.map((j) => rampTable(themed(paletteAt(world.loop + j.hue))));
+    const base = rampTable(themed(paletteAt(world.loop)));
+    const pick = (table: string[], t: number) => table[Math.round(clamp(t, 0, 1) * RAMP_STEPS)];
+
+    const g = this.lctx;
+    g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    g.clearRect(0, 0, this.width, this.height);
+    g.font = `${GLYPH_PX}px ${this.font}`;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    const glyph = (chr: string, x: number, y: number, alpha: number, color: string) => {
+      g.globalAlpha = clamp(alpha, 0, 1);
+      g.fillStyle = color;
+      g.fillText(chr, x, y);
+    };
+    const snap = (v: number, cell: number) => (Math.floor(v / cell) + 0.5) * cell;
+
+    // Marine snow, behind everything.
+    for (const s of world.snow) {
+      const x = snap(s.x, CELL_W);
+      const y = snap(s.y, CELL_H);
+      glyph(".", x, y, s.alpha * this.dimAt(x, y), pick(base, 0.35));
+    }
+
+    for (let r = 0; r < this.rows; r++) {
+      for (let c = 0; c < this.cols; c++) {
+        const i = r * this.cols + c;
+        const b = this.bell[i];
+        const l = this.strand[i];
+        if (b + l < 0.04) continue;
+        const x = c * CELL_W;
+        const y = r * CELL_H;
+        const cx = x + CELL_W / 2;
+        const cy = y + CELL_H / 2;
+        const isStrand = l > b * 0.9;
+        const table = ramps[isStrand ? this.strandOwner[i] : this.bellOwner[i]] ?? base;
+        const dim = this.dimAt(cx, cy);
+        if (isStrand && this.strandKind[i] === TENTACLE) {
+          glyph(lineGlyph(this.strandDx[i], this.strandDy[i]), cx, cy, 1.5 * l * dim, pick(table, 0.55 + 0.4 * l));
+          continue;
+        }
+        const tot = Math.min(1.2, b + l);
+        const t = tot / 1.2;
+        g.globalAlpha = (isStrand ? 0.04 + 0.4 * l : Math.min(0.85, 0.06 + 0.6 * tot)) * dim;
+        g.fillStyle = pick(table, 0.8 * t);
+        g.fillRect(x + 1, y + 1, CELL_W - 1, CELL_H - 1);
+        const h = isStrand ? hash3(c, r, 7) : this.bellHash[i];
+        const etch = ETCH[clamp(Math.floor(7 * t + 2 * (h - 0.5)), 0, ETCH.length - 1)];
+        glyph(etch, cx, cy + 0.5, (0.25 + 0.75 * t) * dim, pick(table, Math.min(1, 0.35 + 0.75 * t)));
+      }
+    }
+
+    // Click rings: one glyph per cell along the circle, following its curve, fading as it grows.
+    const reach = world.ringReach;
+    for (const ring of world.rings) {
+      const radius = world.ringRadius(ring);
+      const fade = 1 - radius / reach;
+      if (radius < 2 || fade <= 0) continue;
+      const steps = Math.max(12, Math.ceil((TAU * radius) / (CELL_W * 0.9)));
+      const seen = new Set<number>();
+      for (let k = 0; k < steps; k++) {
+        const a = (k / steps) * TAU;
+        const px = ring.x + Math.cos(a) * radius;
+        const py = ring.y + Math.sin(a) * radius;
+        if (px < 0 || py < 0 || px >= this.width || py >= this.height) continue;
+        const c = Math.floor(px / CELL_W);
+        const r = Math.floor(py / CELL_H);
+        const key = r * this.cols + c;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const gx = (c + 0.5) * CELL_W;
+        const gy = (r + 0.5) * CELL_H;
+        glyph(lineGlyph(-Math.sin(a), Math.cos(a)), gx, gy, 0.6 * fade * fade * this.dimAt(gx, gy), pick(base, 0.75));
+      }
+    }
+
+    const ctx = this.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = css(THEME_BG[theme].map((v) => v * 255));
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.drawImage(this.layer, 0, 0);
+    if (dark) this.bloom();
+  }
+
+  /** How much of a jelly shows at (x, y): the theme's DIM under page text, easing back to 1 around it. */
+  private dimAt(x: number, y: number): number {
+    let d = Infinity;
+    for (const box of this.dimBoxes) {
+      const dx = Math.max(box.left - x, 0, x - box.right);
+      const dy = Math.max(box.top - y, 0, y - box.bottom);
+      d = Math.min(d, Math.hypot(dx, dy));
+    }
+    return d === Infinity ? 1 : this.dim + (1 - this.dim) * smoothstep(0, DIM_EASE, d);
+  }
+
+  /** Halve the glyph layer four times and add the soft copies back on top. Works in every browser. */
+  private bloom(): void {
+    let src: HTMLCanvasElement = this.layer;
+    for (const dst of this.blurs) {
+      const g = dst.getContext("2d");
+      if (!g) return;
+      g.clearRect(0, 0, dst.width, dst.height);
+      g.drawImage(src, 0, 0, dst.width, dst.height);
+      src = dst;
+    }
+    const ctx = this.ctx;
+    ctx.globalCompositeOperation = "lighter";
+    ctx.imageSmoothingEnabled = true;
+    const strengths = [0.27, 0.33, 0.36];
+    for (let i = 0; i < this.bloomLevels; i++) {
+      ctx.globalAlpha = strengths[i];
+      ctx.drawImage(this.blurs[i + 1], 0, 0, this.canvas.width, this.canvas.height);
+    }
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+  }
+
+  /**
+   * The bell, cell by cell: a deep dome closed underneath by the flat ellipse of the rim. The tissue
+   * glows more toward its edges, the opening is darker, and the rim, the dome's outline, the inner
+   * wall and two gonad horseshoes show as lines. Light adds up where jellies overlap; the jelly giving
+   * a cell the most light owns it.
+   */
+  private stampBell(j: Jelly, owner: number): void {
+    const b = bellFrame(j);
+    const { w, h, e } = b;
+    const cx = j.x + b.fx * h * 0.45;
+    const cy = j.y + b.fy * h * 0.45;
+    const reach = Math.max(w, h) + Math.max(CELL_W, CELL_H) * 1.5;
+    const c0 = Math.max(0, Math.floor((cx - reach) / CELL_W));
+    const c1 = Math.min(this.cols - 1, Math.floor((cx + reach) / CELL_W));
+    const r0 = Math.max(0, Math.floor((cy - reach) / CELL_H));
+    const r1 = Math.min(this.rows - 1, Math.floor((cy + reach) / CELL_H));
+    const glow = (1 + 0.3 * j.c + 0.6 * j.flare + 0.9 * j.flash) * j.brightness;
+    // Glyph hashes use the body at rest size, so glyphs ride with it as it beats.
+    const restA = j.R / w / CELL_W;
+    const restF = (0.85 * j.R) / h / CELL_H;
+
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        const px = (c + 0.5) * CELL_W - j.x;
+        const py = (r + 0.5) * CELL_H - j.y;
+        const a = px * b.sx + py * b.sy;
+        const f = px * b.fx + py * b.fy;
+        if (f < -e - CELL_H || f > h + CELL_H) continue;
+        const top = f >= 0;
+        const fr = top ? h : e;
+        ellipseDistance(a, f, 0, 0, w, fr);
+        const dOut = sd;
+        const bOut = band(b, sna, snf);
+        if (dOut > bOut) continue;
+
+        let body = 0;
+        let lit = 0;
+        ellipseDistance(a, f, 0, 0, 0.96 * w, 0.9 * e);
+        const inOpening = sd < 0;
+        lit = Math.max(lit, 0.6 * line(sd, band(b, sna, snf)));
+        if (dOut < 0) {
+          const k = Math.sqrt((a * a) / (w * w) + (f * f) / (fr * fr));
+          body = inOpening ? 0.05 : 0.07 + 0.55 * smoothstep(0.55, 1, k);
+          if (top) {
+            ellipseDistance(a, f, 0, 0, 0.84 * w, 0.62 * h);
+            lit = Math.max(lit, 0.15 * line(sd, band(b, sna, snf)));
+            for (let side = -1; side <= 1; side += 2) {
+              ellipseDistance(a, f, side * 0.26 * w, 0.52 * h, 0.15 * w, 0.13 * h);
+              lit = Math.max(lit, 0.28 * line(sd, 1.3 * band(b, sna, snf)));
+            }
+          }
+        }
+        if (top) lit = Math.max(lit, 0.5 * line(dOut, bOut));
+        if (lit < 0.02 && body === 0) continue;
+
+        const value = (body + lit) * glow;
+        const i = r * this.cols + c;
+        this.bell[i] += value;
+        if (value > this.bellTop[i]) {
+          this.bellTop[i] = value;
+          this.bellOwner[i] = owner;
+          this.bellHash[i] = hash3(Math.floor(a * restA), Math.floor(f * restF), j.seed);
+        }
+      }
+    }
+  }
+
+  /** Oral arms (a few cells wide near the root) and fringe tentacles (one cell), traced along their chains. */
+  private stampStrands(j: Jelly, owner: number): void {
+    const stepLen = Math.min(CELL_W, CELL_H) * 0.5;
+    for (const s of j.strands) {
+      const arm = s.kind === "arm";
+      const base = arm ? 0.4 : 0.24;
+      const width = arm ? 0.03 * j.R : 0;
+      const kind = arm ? ARM : TENTACLE;
+      const { p, n } = s;
+      for (let i = 0; i < n - 1; i++) {
+        const x0 = p[i * 2];
+        const y0 = p[i * 2 + 1];
+        const dx = p[i * 2 + 2] - x0;
+        const dy = p[i * 2 + 3] - y0;
+        const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / stepLen));
+        for (let k = 0; k < steps; k++) {
+          const u = (i + k / steps) / (n - 1);
+          this.mark(x0 + (dx * k) / steps, y0 + (dy * k) / steps, base * (1 - 0.6 * u) * j.brightness, kind, dx, dy, width * (1 - 0.5 * u), owner);
+        }
+      }
+    }
+  }
+
+  /** Light the cells within `radius` of (x, y) for a strand, keeping each cell's brightest strand. */
+  private mark(x: number, y: number, value: number, kind: number, dx: number, dy: number, radius: number, owner: number): void {
+    const c0 = Math.max(0, Math.floor((x - radius) / CELL_W));
+    const c1 = Math.min(this.cols - 1, Math.floor((x + radius) / CELL_W));
+    const r0 = Math.max(0, Math.floor((y - radius) / CELL_H));
+    const r1 = Math.min(this.rows - 1, Math.floor((y + radius) / CELL_H));
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        const i = r * this.cols + c;
+        if (value <= this.strand[i]) continue;
+        this.strand[i] = value;
+        this.strandKind[i] = kind;
+        this.strandDx[i] = dx;
+        this.strandDy[i] = dy;
+        this.strandOwner[i] = owner;
+      }
+    }
+  }
+}

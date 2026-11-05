@@ -1,5 +1,5 @@
-// Grid paper for inner pages: a still, faint grid that sweeps (like the home page's space decode)
-// turn the wave into and back out of. Pure maths; components/canvas/GridPaper.tsx draws it.
+// Grid paper for inner pages: a still, faint grid that sweeps turn the home page's jellies into and
+// back out of. Pure maths; components/canvas/GridPaper.tsx draws it.
 
 /** A sweep's front spreads out from (x, y) in CSS px, starting at `start` seconds. */
 export interface Sweep {
@@ -11,7 +11,7 @@ export interface Sweep {
 /** Most click or space sweeps that play at once; a new one pushes out the oldest. */
 export const MAX_SWEEPS = 4;
 
-/** How fast a front spreads, in screen heights per second, matching the shader's decode. */
+/** How fast a front spreads, in screen heights per second. */
 export const SWEEP_SPEED = 1.3;
 
 /** Each cell flickers for at least this many seconds after the front passes… */
@@ -19,7 +19,7 @@ const HOLD_MIN = 0.2;
 /** …plus up to this much more, varying per cell. */
 const HOLD_EXTRA = 0.4;
 
-/** A stable 0–1 value per cell (the same hash the shader uses). */
+/** A stable 0–1 value per cell. */
 export function cellHash(col: number, row: number): number {
   const v = Math.sin(col * 127.1 + row * 311.7) * 43758.5453;
   return v - Math.floor(v);

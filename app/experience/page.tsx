@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { CanvasMode } from "@/components/canvas/useCanvasMode";
-import { Education } from "@/components/experience/Education";
+import { Education, EDUCATION_LINES } from "@/components/experience/Education";
 import { Timeline } from "@/components/experience/Timeline";
 import { TypedLine } from "@/components/home/TypedLine";
 import { Panel } from "@/components/panel/Panel";
+import { COMMAND_SPEED, experienceTiming } from "@/lib/experienceTiming";
 import styles from "./page.module.css";
 
 export const metadata: Metadata = {
@@ -12,11 +13,8 @@ export const metadata: Metadata = {
 
 const EDU_COMMAND = "$ cat education.txt";
 const LOG_COMMAND = "$ git log --graph";
-const COMMAND_SPEED = 35;
-// Each command types after the one before it, and the timeline's one-liners follow the second.
-const EDU_AT = 150;
-const LOG_AT = EDU_AT + EDU_COMMAND.length * COMMAND_SPEED + 250;
-const LINES_AT = LOG_AT + LOG_COMMAND.length * COMMAND_SPEED + 200;
+// Each command types after the output before it, and each prints its own output once it has typed.
+const AT = experienceTiming(EDU_COMMAND, LOG_COMMAND, EDUCATION_LINES);
 
 export default function Experience() {
   return (
@@ -34,14 +32,14 @@ export default function Experience() {
         </ul>
 
         <div className={styles.command}>
-          <TypedLine text={EDU_COMMAND} delay={EDU_AT} speed={COMMAND_SPEED} cursor="while-typing" startInView />
+          <TypedLine text={EDU_COMMAND} delay={AT.eduCommandAt} speed={COMMAND_SPEED} cursor="while-typing" startInView />
         </div>
-        <Education />
+        <Education printAt={AT.eduAt} />
 
         <div className={styles.command}>
-          <TypedLine text={LOG_COMMAND} delay={LOG_AT} speed={COMMAND_SPEED} cursor="while-typing" startInView />
+          <TypedLine text={LOG_COMMAND} delay={AT.logCommandAt} speed={COMMAND_SPEED} cursor="while-typing" startInView />
         </div>
-        <Timeline typeFrom={LINES_AT} />
+        <Timeline printFrom={AT.rowsAt} />
       </Panel>
     </>
   );

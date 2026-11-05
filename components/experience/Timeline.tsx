@@ -1,51 +1,56 @@
-import { TypedLine } from "@/components/home/TypedLine";
+import type { CSSProperties } from "react";
 import { range, ROLES } from "@/lib/experience";
+import { BAR_DELAY, BAR_GROW, ROW_GAP, ROW_LINE_GAP } from "@/lib/experienceTiming";
+import { PrintIn } from "./PrintIn";
 import styles from "./Timeline.module.css";
-
-/** ms per character for the one-liners, and the gap between their starts. */
-const LINE_SPEED = 18;
-const LINE_STAGGER = 220;
 
 /** More bars than any row is tall; CSS clips them to the row. */
 const BARS = "│\n".repeat(60);
 
+const TIMING = {
+  "--line-gap": `${ROW_LINE_GAP}ms`,
+  "--bar-delay": `${BAR_DELAY}ms`,
+  "--bar-grow": `${BAR_GROW}ms`,
+} as CSSProperties;
+
+const line = (i: number) => ({ "--i": i }) as CSSProperties;
+
 /**
  * Roles as a `git log --graph`-style timeline: the year, a rail of box-drawing bars, then the role.
- * Ongoing roles get a pulsing ●, past ones a ○. The one-liners type in from `typeFrom` ms, staggered.
+ * Ongoing roles get a pulsing ●, past ones a ○. From `printFrom` ms the roles print one by one: the
+ * node pops in, the lines print, and the rail grows down to the next role, which starts as it arrives.
  */
-export function Timeline({ typeFrom = 0 }: { typeFrom?: number }) {
+export function Timeline({ printFrom = 0 }: { printFrom?: number }) {
   return (
-    <ol className={styles.timeline}>
+    <ol className={styles.timeline} style={TIMING}>
       {ROLES.map((role, i) => {
         const year = role.from.slice(0, 4);
         const firstOfYear = i === 0 || ROLES[i - 1].from.slice(0, 4) !== year;
         const ongoing = !role.to;
         return (
-          <li key={role.slug} className={styles.row}>
-            <span className={styles.year}>{firstOfYear ? year : ""}</span>
+          <PrintIn as="li" key={role.slug} delay={printFrom + i * ROW_GAP} className={styles.row}>
+            <span className={`${styles.year} ${styles.line}`} style={line(0)}>
+              {firstOfYear ? year : ""}
+            </span>
             <span className={styles.rail} aria-hidden="true">
-              <span className={ongoing ? styles.live : undefined}>{ongoing ? "●" : "○"}</span>
+              <span className={styles.node}>
+                <span className={ongoing ? styles.live : undefined}>{ongoing ? "●" : "○"}</span>
+              </span>
               {i < ROLES.length - 1 && <span className={styles.bars}>{BARS}</span>}
             </span>
             <div className={styles.body}>
-              <div className={styles.head}>
+              <div className={`${styles.head} ${styles.line}`} style={line(0)}>
                 <p className={styles.org}>{role.org}</p>
                 <span className={styles.date}>{range(role)}</span>
               </div>
-              <p className={styles.muted}>
+              <p className={`${styles.muted} ${styles.line}`} style={line(1)}>
                 {role.title} · {role.place}
               </p>
-              <div className={styles.summary}>
-                <TypedLine
-                  text={role.summary}
-                  delay={typeFrom + i * LINE_STAGGER}
-                  speed={LINE_SPEED}
-                  cursor="while-typing"
-                  startInView
-                />
-              </div>
+              <p className={`${styles.summary} ${styles.line}`} style={line(2)}>
+                {role.summary}
+              </p>
             </div>
-          </li>
+          </PrintIn>
         );
       })}
     </ol>

@@ -20,3 +20,19 @@
 .fact dd {
   margin: 0;
 }
+
+/* Lines print like command output: each appears whole, --gap after the one before. */
+.line {
+  opacity: 0;
+}
+
+.education[data-shown] .line {
+  opacity: 1;
+  transition: opacity 0s calc(var(--i) * var(--gap));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .education[data-shown] .line {
+    transition: none;
+  }
+}

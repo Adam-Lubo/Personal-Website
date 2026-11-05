@@ -67,7 +67,43 @@
 }
 
 .summary {
+  margin: 0;
   padding-top: 0.2rem;
+}
+
+/* Each role prints in when its row gets data-shown: the node pops, the lines appear whole (--line-gap
+   apart), and the rail grows down to the next role. */
+.line {
+  opacity: 0;
+}
+
+.row[data-shown] .line {
+  opacity: 1;
+  transition: opacity 0s calc(var(--i) * var(--line-gap));
+}
+
+.node {
+  display: inline-block;
+  opacity: 0;
+  transform: scale(0.3);
+}
+
+.row[data-shown] .node {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 220ms ease-out,
+    transform 220ms ease-out;
+}
+
+.bars {
+  transform: scaleY(0);
+  transform-origin: top;
+}
+
+.row[data-shown] .bars {
+  transform: none;
+  transition: transform var(--bar-grow) linear var(--bar-delay);
 }
 
 @keyframes pulse {
@@ -79,5 +115,11 @@
 @media (prefers-reduced-motion: reduce) {
   .live {
     animation: none;
+  }
+
+  .row[data-shown] .line,
+  .row[data-shown] .node,
+  .row[data-shown] .bars {
+    transition: none;
   }
 }

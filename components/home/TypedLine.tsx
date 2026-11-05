@@ -2,18 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "@/lib/useReducedMotion";
+import { useStartAt } from "@/lib/useStartAt";
 import styles from "./TypedLine.module.css";
-
-/** A line on screen within this long of mounting counts as visible at load. */
-const AT_LOAD_MS = 400;
-/** Wait before typing a line that was scrolled to after load. */
-const SCROLLED_TO_DELAY_MS = 80;
 
 /**
  * Types its text out once. Full text is always available to assistive tech.
  * `cursor="stay"` leaves a blinking cursor; `"while-typing"` shows a solid one only while typing.
- * With `startInView`, typing waits until the line is on screen: `delay` then applies only to lines
- * visible at load, so a stack of them can be staggered, and lines scrolled to later start almost at once.
+ * With `startInView`, typing waits until the line is on screen (see useStartAt).
  */
 export function TypedLine({
   text,
@@ -30,12 +25,13 @@ export function TypedLine({
 }) {
   const reduced = useReducedMotion();
   const ref = useRef<HTMLParagraphElement>(null);
+  const started = useStartAt(ref, delay, startInView);
   const [typed, setTyped] = useState(0);
   const shown = reduced ? text.length : typed;
   const showCursor = cursor === "stay" || (shown > 0 && shown < text.length);
 
   useEffect(() => {
-    if (reduced) return;
+    if (reduced || !started) return;
     let i = 0;
     let id: ReturnType<typeof setTimeout>;
     const tick = () => {
@@ -43,26 +39,9 @@ export function TypedLine({
       setTyped(i);
       if (i < text.length) id = setTimeout(tick, speed + (text[i - 1] === "," ? speed * 6 : 0));
     };
-
-    if (!startInView) {
-      id = setTimeout(tick, delay);
-      return () => clearTimeout(id);
-    }
-
-    const el = ref.current;
-    if (!el) return;
-    const mountedAt = performance.now();
-    const io = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      io.disconnect();
-      id = setTimeout(tick, performance.now() - mountedAt < AT_LOAD_MS ? delay : SCROLLED_TO_DELAY_MS);
-    });
-    io.observe(el);
-    return () => {
-      io.disconnect();
-      clearTimeout(id);
-    };
-  }, [text, delay, speed, reduced, startInView]);
+    id = setTimeout(tick, 0);
+    return () => clearTimeout(id);
+  }, [text, speed, reduced, started]);
 
   return (
     <p ref={ref} className={styles.line}>

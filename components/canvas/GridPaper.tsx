@@ -2,7 +2,18 @@
 
 import { useEffect, useRef } from "react";
 import { isBackground, isDecodeKey } from "@/lib/effects";
-import { cellHash, cellHold, gridChar, MAX_SWEEPS, sweepAge, sweepLifetime, tileGlow, WAVE_GREY, type Sweep } from "@/lib/paper";
+import {
+  cellHash,
+  cellHold,
+  gridChar,
+  MAX_SWEEPS,
+  revealDelay,
+  sweepAge,
+  sweepLifetime,
+  tileGlow,
+  WAVE_GREY,
+  type Sweep,
+} from "@/lib/paper";
 import { useSite, type CanvasMode } from "@/lib/store";
 import type { Theme } from "@/lib/theme";
 import { etch, pickColour, rampTable, TILE_H, TILE_W } from "@/lib/tiles";
@@ -17,6 +28,8 @@ const ETCH_PX = 9;
 const GRID_ALPHA = 0.5;
 /** How much of the jellies' bloom the wave gets in dark theme: enough to glow, not to flare. */
 const WAVE_BLOOM = 0.5;
+/** Longest a page change may hold the new page's text back, in seconds; anything odder shows it at once. */
+const REVEAL_MAX = 2;
 const WAVE: Record<Theme, string[]> = { dark: rampTable(WAVE_GREY.dark), light: rampTable(WAVE_GREY.light) };
 
 /** One of the wave's tiles at brightness k (0–1), drawn the way the jellies draw theirs. */
@@ -41,6 +54,10 @@ const centre = (): Sweep => ({ x: window.innerWidth / 2, y: window.innerHeight /
  * that fade into the paper; going home, the wave fades back out to the jellies. While it's shown, a
  * click on the bare page sends a wave from that spot and space sends one from the centre. It draws
  * only while a wave runs, and once the paper covers the screen the jellies beneath stop drawing.
+ *
+ * A page change keeps the new page's text hidden (data-page-waiting on <html>) until the wave has
+ * passed its panel, then lets it fade in. Opening an inner page directly starts on the paper, with no
+ * jellies and no wave, since there's no page to change from.
  */
 export function GridPaper() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -63,6 +80,27 @@ export function GridPaper() {
     let sweeps: Sweep[] = [];
     let raf = 0;
     let alive = true;
+    /** When the new page's text may show, in seconds, while a page change holds it back. */
+    let revealAt: number | null = null;
+    /** Shows the text even if frames stop coming (a hidden tab), so it can never stay hidden. */
+    let revealTimer = 0;
+
+    const root = document.documentElement;
+    const reveal = () => {
+      revealAt = null;
+      clearTimeout(revealTimer);
+      delete root.dataset.pageWaiting;
+    };
+    /** Hides the new page's text until `sweep` has passed every panel on screen. */
+    const holdBack = (sweep: Sweep) => {
+      const panels = [...document.querySelectorAll("#content [data-panel]")].map((el) => el.getBoundingClientRect());
+      const delay = revealDelay(sweep, panels, window.innerWidth, window.innerHeight);
+      if (!(delay > 0 && delay < REVEAL_MAX)) return reveal();
+      revealAt = sweep.start + delay;
+      root.dataset.pageWaiting = "";
+      clearTimeout(revealTimer);
+      revealTimer = window.setTimeout(reveal, delay * 1000 + 100);
+    };
 
     /** Draws one frame; returns whether anything is still moving. */
     const draw = () => {
@@ -82,6 +120,7 @@ export function GridPaper() {
       ctx.clearRect(0, 0, w, h);
 
       const t = seconds();
+      if (revealAt !== null && (t >= revealAt || !transition)) reveal();
       if (transition && t - transition.start >= sweepLifetime(transition, w, h)) {
         transition = null;
         if (phase === "in") {
@@ -171,26 +210,34 @@ export function GridPaper() {
       if (!raf) draw();
     };
 
-    // With reduced motion the paper simply appears and disappears.
-    const follow = (mode: CanvasMode) => {
+    /**
+     * Moves to the page's mode: with a wave on a page change, or at once for the page someone arrives
+     * on (`arriving`) and with reduced motion.
+     */
+    const follow = (mode: CanvasMode | null, arriving: boolean) => {
+      if (!mode) return;
+      const still = reduced || arriving;
       sweeps = [];
       if (mode === "backdrop" && (phase === "off" || phase === "out")) {
-        phase = reduced ? "on" : "in";
-        transition = reduced ? null : centre();
-        if (reduced) setBackdropCovered(true);
+        phase = still ? "on" : "in";
+        transition = still ? null : centre();
+        if (still) setBackdropCovered(true);
       } else if (mode === "home" && (phase === "on" || phase === "in")) {
         setBackdropCovered(false);
-        phase = reduced ? "off" : "out";
-        transition = reduced ? null : centre();
+        phase = still ? "off" : "out";
+        transition = still ? null : centre();
       } else {
         return;
       }
-      if (reduced) redraw();
+      if (transition) holdBack(transition);
+      else reveal();
+      if (still) redraw();
       else animate();
     };
-    follow(useSite.getState().canvasMode);
+    // Whichever page is already set (or is set first, below) is where someone arrived, not a change.
+    follow(useSite.getState().canvasMode, true);
     const unsubscribe = useSite.subscribe((state, prev) => {
-      if (state.canvasMode !== prev.canvasMode) follow(state.canvasMode);
+      if (state.canvasMode !== prev.canvasMode) follow(state.canvasMode, prev.canvasMode === null);
       else if (state.theme !== prev.theme) redraw();
     });
 
@@ -218,6 +265,7 @@ export function GridPaper() {
 
     return () => {
       alive = false;
+      reveal();
       cancelAnimationFrame(raf);
       unsubscribe();
       window.removeEventListener("pointerdown", down);

@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import { useSite, type CanvasMode } from "@/lib/store";
 
-/** Pages call this to choose the full ASCII field or the dim backdrop. */
+/**
+ * Pages call this to choose the jellies or the grid paper. It runs before the new page is first drawn,
+ * so a page change can hide the new page's text until the wave has passed it (see GridPaper).
+ */
 export function useCanvasMode(mode: CanvasMode) {
   const setCanvasMode = useSite((s) => s.setCanvasMode);
-  useEffect(() => setCanvasMode(mode), [mode, setCanvasMode]);
+  useLayoutEffect(() => setCanvasMode(mode), [mode, setCanvasMode]);
 }
 
 export function CanvasMode({ mode }: { mode: CanvasMode }) {

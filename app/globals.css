@@ -48,6 +48,18 @@ a {
   outline-offset: 3px;
 }
 
+/* A page change hides the new page's text until the wave has passed its panel, then fades it in.
+   GridPaper sets and clears the attribute. */
+main {
+  transition: opacity 0.2s ease-out;
+}
+
+:root[data-page-waiting] main {
+  opacity: 0;
+  pointer-events: none;
+  transition: none;
+}
+
 .skip-link {
   position: absolute;
   left: 1rem;

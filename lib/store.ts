@@ -4,7 +4,11 @@ import type { Theme } from "./theme";
 export type CanvasMode = "home" | "backdrop";
 
 interface SiteState {
-  canvasMode: CanvasMode;
+  /**
+   * Whether the page shows the jellies or the grid paper; null until the first page sets it, so the
+   * page someone arrives on is told apart from a later page change.
+   */
+  canvasMode: CanvasMode | null;
   /** Mirrors <html data-theme>, which the boot script sets before paint. */
   theme: Theme;
   /** The grid paper covers the whole screen, so the jellies beneath can stop drawing. */
@@ -15,7 +19,7 @@ interface SiteState {
 }
 
 export const useSite = create<SiteState>((set) => ({
-  canvasMode: "home",
+  canvasMode: null,
   theme: "dark",
   backdropCovered: false,
   setCanvasMode: (canvasMode) => set({ canvasMode }),

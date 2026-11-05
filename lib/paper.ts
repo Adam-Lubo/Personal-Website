@@ -67,3 +67,31 @@ export function sweepLifetime({ x, y }: Pick<Sweep, "x" | "y">, width: number, h
   const far = Math.max(Math.hypot(x, y), Math.hypot(width - x, y), Math.hypot(x, height - y), Math.hypot(width - x, height - y));
   return far / (height * SWEEP_SPEED) + HOLD_MIN + HOLD_EXTRA;
 }
+
+/** A box on screen in CSS px, as getBoundingClientRect gives it. */
+export interface ScreenBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * Seconds from a sweep's start until its front has passed every box, counting only the part of each
+ * box that's on screen; 0 when none of them is. A page change waits this long before fading in the
+ * new page's panel, so it appears whole, on paper (or over the jellies, going home).
+ */
+export function revealDelay({ x, y }: Pick<Sweep, "x" | "y">, boxes: ScreenBox[], width: number, height: number): number {
+  if (!(width > 0 && height > 0)) return 0;
+  let far = 0;
+  for (const b of boxes) {
+    const left = Math.max(0, b.left);
+    const right = Math.min(width, b.right);
+    const top = Math.max(0, b.top);
+    const bottom = Math.min(height, b.bottom);
+    if (left >= right || top >= bottom) continue;
+    // A box's farthest point from the origin is one of its corners.
+    far = Math.max(far, Math.hypot(Math.max(Math.abs(x - left), Math.abs(right - x)), Math.max(Math.abs(y - top), Math.abs(bottom - y))));
+  }
+  return far / (height * SWEEP_SPEED);
+}

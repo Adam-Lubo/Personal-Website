@@ -15,8 +15,13 @@ export function Panel({
   children: ReactNode;
 }) {
   return (
-    // The jellies fade as they drift under the home panel.
-    <section className={`${styles.panel} ${styles[variant]}`} data-jelly-dim={variant === "home" ? "" : undefined}>
+    // The jellies fade as they drift under the home panel; a page change waits for the wave to pass
+    // every data-panel before fading the page in.
+    <section
+      className={`${styles.panel} ${styles[variant]}`}
+      data-panel=""
+      data-jelly-dim={variant === "home" ? "" : undefined}
+    >
       <p className={styles.label} aria-hidden="true">
         {label}
       </p>

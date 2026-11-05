@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellHold, gridChar, sweepAge, sweepLifetime, tileGlow, WAVE_GREY } from "./paper";
+import { cellHold, gridChar, revealDelay, SWEEP_SPEED, sweepAge, sweepLifetime, tileGlow, WAVE_GREY } from "./paper";
 
 describe("gridChar", () => {
   it("puts a plus every 6 tiles and a dot every 3", () => {
@@ -82,5 +82,34 @@ describe("sweepLifetime", () => {
 
   it("runs longer from a corner than from the centre", () => {
     expect(sweepLifetime({ x: 0, y: 0 }, w, h)).toBeGreaterThan(sweepLifetime({ x: w / 2, y: h / 2 }, w, h));
+  });
+});
+
+describe("revealDelay", () => {
+  const [w, h] = [1440, 900];
+  const centre = { x: w / 2, y: h / 2 };
+
+  it("waits until the front reaches a box's farthest corner", () => {
+    const box = { left: w / 2 - 300, top: h / 2 - 200, right: w / 2 + 300, bottom: h / 2 + 100 };
+    expect(revealDelay(centre, [box], w, h)).toBeCloseTo(Math.hypot(300, 200) / (h * SWEEP_SPEED));
+  });
+
+  it("counts only the part of a box on screen", () => {
+    const tall = { left: w / 2 - 350, top: 80, right: w / 2 + 350, bottom: 4000 };
+    expect(revealDelay(centre, [tall], w, h)).toBeCloseTo(Math.hypot(350, h / 2) / (h * SWEEP_SPEED));
+  });
+
+  it("is 0 with nothing on screen", () => {
+    expect(revealDelay(centre, [], w, h)).toBe(0);
+    expect(revealDelay(centre, [{ left: 0, top: h + 10, right: 200, bottom: h + 300 }], w, h)).toBe(0);
+  });
+
+  it("is 0 on a screen with no size, rather than dividing by zero", () => {
+    expect(revealDelay({ x: 0, y: 0 }, [{ left: 0, top: 0, right: 100, bottom: 100 }], 0, 0)).toBe(0);
+  });
+
+  it("never outlasts the sweep itself", () => {
+    const screen = { left: -50, top: -50, right: w + 50, bottom: h + 50 };
+    expect(revealDelay(centre, [screen], w, h)).toBeLessThan(sweepLifetime(centre, w, h));
   });
 });

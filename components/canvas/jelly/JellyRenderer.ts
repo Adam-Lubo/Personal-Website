@@ -3,13 +3,10 @@ import { bellFrame, type BellFrame, type Jelly } from "@/lib/jelly/jelly";
 import { clamp, hash3, smoothstep, TAU } from "@/lib/jelly/maths";
 import type { World } from "@/lib/jelly/world";
 import { THEME_BG, type Theme } from "@/lib/theme";
+import { etch, pickColour as pick, rampTable, TILE_H as CELL_H, TILE_W as CELL_W } from "@/lib/tiles";
+import { Bloom } from "../bloom";
 
-/** Near-square cells, CSS px, each drawn as one glow tile with a glyph etched in. */
-export const CELL_W = 10;
-export const CELL_H = 11;
 const GLYPH_PX = 9;
-/** Etched glyphs, from the faintest tile to the brightest. */
-const ETCH = ".:+*x%#@";
 /**
  * How visible a jelly stays under page text, and over how many cells it eases back in around it.
  * Ink on paper darkens what's under the text more than glow does, so light theme dims further to keep
@@ -17,8 +14,6 @@ const ETCH = ".:+*x%#@";
  */
 const DIM: Record<Theme, number> = { dark: 0.3, light: 0.2 };
 const DIM_EASE = 4 * CELL_W;
-/** Each colour ramp becomes a lookup table of this many steps (+1). */
-const RAMP_STEPS = 48;
 const ARM = 1;
 const TENTACLE = 2;
 
@@ -31,20 +26,6 @@ export interface DimBox {
 }
 
 const css = (c: number[]) => `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
-
-/** A ramp as RAMP_STEPS + 1 CSS colours, so drawing never builds strings per cell. */
-function rampTable(ramp: Ramp): string[] {
-  const out: string[] = [];
-  for (let i = 0; i <= RAMP_STEPS; i++) {
-    const x = (i / RAMP_STEPS) * 3;
-    const k = Math.min(2, Math.floor(x));
-    const f = x - k;
-    const a = ramp[k];
-    const b = ramp[k + 1];
-    out.push(css([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]));
-  }
-  return out;
-}
 
 /** A line glyph along a direction on screen, in 45° bands. */
 function lineGlyph(dx: number, dy: number): string {
@@ -91,12 +72,9 @@ const line = (d: number, width: number) => Math.exp(-((d / width) ** 2));
 export class JellyRenderer {
   /** Page text the jellies fade under; the owner re-measures it. */
   dimBoxes: DimBox[] = [];
-  /** How many soft copies the bloom adds (3, or 2 when frames run slow). */
-  bloomLevels = 3;
-
   private readonly layer = document.createElement("canvas");
   private readonly lctx: CanvasRenderingContext2D;
-  private readonly blurs = [0, 1, 2, 3].map(() => document.createElement("canvas"));
+  private readonly glow = new Bloom();
   private font = "monospace";
   private width = 0;
   private height = 0;
@@ -136,6 +114,15 @@ export class JellyRenderer {
     }
   }
 
+  /** How many soft copies the bloom adds (3, or 2 when frames run slow). */
+  get bloomLevels(): number {
+    return this.glow.levels;
+  }
+
+  set bloomLevels(levels: number) {
+    this.glow.levels = levels;
+  }
+
   setFont(family: string): void {
     this.font = family || "monospace";
   }
@@ -148,10 +135,7 @@ export class JellyRenderer {
     const ph = Math.max(1, Math.round(height * dpr));
     this.canvas.width = this.layer.width = pw;
     this.canvas.height = this.layer.height = ph;
-    this.blurs.forEach((b, i) => {
-      b.width = Math.max(1, Math.ceil(pw / 2 ** (i + 1)));
-      b.height = Math.max(1, Math.ceil(ph / 2 ** (i + 1)));
-    });
+    this.glow.resize(pw, ph);
     this.cols = Math.ceil(width / CELL_W);
     this.rows = Math.ceil(height / CELL_H);
     const n = this.cols * this.rows;
@@ -181,7 +165,6 @@ export class JellyRenderer {
     const themed = (r: Ramp) => (dark ? r : inkRamp(r));
     const ramps = world.jellies.map((j) => rampTable(themed(paletteAt(world.loop + j.hue))));
     const base = rampTable(themed(paletteAt(world.loop)));
-    const pick = (table: string[], t: number) => table[Math.round(clamp(t, 0, 1) * RAMP_STEPS)];
 
     const g = this.lctx;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -226,8 +209,7 @@ export class JellyRenderer {
         g.fillStyle = pick(table, 0.8 * t);
         g.fillRect(x + 1, y + 1, CELL_W - 1, CELL_H - 1);
         const h = isStrand ? hash3(c, r, 7) : this.bellHash[i];
-        const etch = ETCH[clamp(Math.floor(7 * t + 2 * (h - 0.5)), 0, ETCH.length - 1)];
-        glyph(etch, cx, cy + 0.5, (0.25 + 0.75 * t) * dim, pick(table, Math.min(1, 0.35 + 0.75 * t)));
+        glyph(etch(t, 2 * (h - 0.5)), cx, cy + 0.5, (0.25 + 0.75 * t) * dim, pick(table, Math.min(1, 0.35 + 0.75 * t)));
       }
     }
 
@@ -262,7 +244,7 @@ export class JellyRenderer {
     ctx.fillStyle = css(THEME_BG[theme].map((v) => v * 255));
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.drawImage(this.layer, 0, 0);
-    if (dark) this.bloom();
+    if (dark) this.glow.apply(ctx, this.layer);
   }
 
   /** How much of a jelly shows at (x, y): the theme's DIM under page text, easing back to 1 around it. */
@@ -274,28 +256,6 @@ export class JellyRenderer {
       d = Math.min(d, Math.hypot(dx, dy));
     }
     return d === Infinity ? 1 : this.dim + (1 - this.dim) * smoothstep(0, DIM_EASE, d);
-  }
-
-  /** Halve the glyph layer four times and add the soft copies back on top. Works in every browser. */
-  private bloom(): void {
-    let src: HTMLCanvasElement = this.layer;
-    for (const dst of this.blurs) {
-      const g = dst.getContext("2d");
-      if (!g) return;
-      g.clearRect(0, 0, dst.width, dst.height);
-      g.drawImage(src, 0, 0, dst.width, dst.height);
-      src = dst;
-    }
-    const ctx = this.ctx;
-    ctx.globalCompositeOperation = "lighter";
-    ctx.imageSmoothingEnabled = true;
-    const strengths = [0.27, 0.33, 0.36];
-    for (let i = 0; i < this.bloomLevels; i++) {
-      ctx.globalAlpha = strengths[i];
-      ctx.drawImage(this.blurs[i + 1], 0, 0, this.canvas.width, this.canvas.height);
-    }
-    ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = 1;
   }
 
   /**

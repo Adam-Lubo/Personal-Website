@@ -32,7 +32,7 @@ The home page background becomes moon jellies seen side-on, drawn on a character
 - Works without WebGL, on phones, and with `prefers-reduced-motion`.
 - Smooth on a typical laptop; degrades gracefully on slow machines.
 
-**Out of scope:** sound, hover effects, plankton/feeding, time-of-day colour, changes to inner pages beyond the store rename.
+**Out of scope:** sound, hover effects, plankton/feeding, time-of-day colour, changes to inner pages beyond the store rename. (The page transition was later redrawn in glow tiles; see §5, Page transition.)
 
 ## 2. Simulation (`lib/jelly/`, pure TypeScript)
 
@@ -216,6 +216,12 @@ Here `a` is the distance across the body and `f` the distance toward the top of 
 - The `credits` line becomes: `inspired by daoho.dev & ascii-sharks`, each linking to its repo.
 - The README credits drop the kishimisu and pmndrs entries (their code is gone on this branch) and describe the jellies.
 
+**Page transition** (added after the first build; `components/canvas/GridPaper.tsx`, `lib/paper.ts`). The wave between the jellies and the inner pages' grid paper is drawn in the jellies' glow tiles instead of flickering ASCII.
+- The paper sits on the jellies' tile grid (`lib/tiles.ts`, 10 × 11 px): a `+` every 6 tiles each way and a `·` every 3.
+- The front spreads from the centre at 1.3 screen heights per second, as before. Each cell it reaches lights as a tile at brightness 1, then fades by `(1 − age/hold)^1.3` over its hold (0.2–0.6 s, varying per cell). Its etched glyph steps down `@ # % x * + : .` as it fades. Going in, the cell is paper once the front arrives; going home, it shows the jellies once its tile has faded.
+- Colour is grey (`WAVE_GREY`), chosen over the jellies' colours. Dark runs from just above the page up to `--muted`, so even the front is no brighter than the paper's marks, with half the jellies' bloom (`components/canvas/bloom.ts`, shared). A first version peaked at `--fg` with full bloom, which flared near-white across a full screen. Light runs the other way, as ink on paper, without bloom.
+- Clicks and space on inner pages send the same wave from that spot or the centre. With reduced motion the paper still just appears and disappears.
+
 ## 6. Structure
 
 **Added**
@@ -226,13 +232,16 @@ Here `a` is the distance across the body and `f` the distance toward the top of 
 - `lib/jelly/*.test.ts`: see §7.
 - `components/canvas/jelly/JellyRenderer.ts`: §4.
 - `components/canvas/jelly/JellyCanvas.tsx`: §5.
+- `lib/tiles.ts` (+ test): the shared tile grid, etched glyphs and colour-ramp tables (page transition).
+- `components/canvas/bloom.ts`: the bloom, shared by the jellies and the page transition.
 
 **Changed**
 - `components/canvas/AsciiCanvas.tsx`: hosts `JellyCanvas`; no `webglOk`.
-- `components/canvas/GridPaper.tsx`: `waveCovered` → `backdropCovered`.
+- `components/canvas/GridPaper.tsx`: `waveCovered` → `backdropCovered`; later, the glow-tile page transition (§5).
+- `lib/paper.ts` (+ test): the paper on the tile grid, `tileGlow` and `WAVE_GREY` (page transition).
 - `lib/store.ts`: drop `webglOk`/`setWebglOk`, rename `waveCovered` → `backdropCovered`.
 - `lib/effects.ts` (+ test): keep only `isBackground` and `isDecodeKey`.
-- `lib/ascii.ts` (+ test): drop `cellSizePx`, which only the wave used.
+- `lib/ascii.ts` (+ test): drop `cellSizePx`, which only the wave used. Later removed with the page transition, replaced by `lib/tiles.ts`.
 - `components/panel/Panel.tsx` + `.module.css`, `app/globals.css`: `data-jelly-dim` and `--panel-bg-home`.
 - `components/site/Credits.tsx`, `README.md`: §5.
 - `package.json` / lockfile: remove `three`, `@react-three/fiber`, `@react-three/drei`, `maath`, `@types/three`.

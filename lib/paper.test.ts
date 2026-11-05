@@ -1,25 +1,51 @@
 import { describe, expect, it } from "vitest";
-import { CELL_ASPECT, CELL_HEIGHT_PX } from "./ascii";
-import { cellHold, gridChar, sweepAge, sweepLifetime } from "./paper";
+import { cellHold, gridChar, sweepAge, sweepLifetime, tileGlow, WAVE_GREY } from "./paper";
 
 describe("gridChar", () => {
-  it("puts a plus on the major lines and a dot on the minor ones", () => {
+  it("puts a plus every 6 tiles and a dot every 3", () => {
     expect(gridChar(0, 0)).toBe("+");
-    expect(gridChar(20, 12)).toBe("+");
-    expect(gridChar(5, 0)).toBe("·");
+    expect(gridChar(12, 18)).toBe("+");
+    expect(gridChar(3, 0)).toBe("·");
     expect(gridChar(0, 3)).toBe("·");
+    expect(gridChar(6, 3)).toBe("·");
     expect(gridChar(1, 0)).toBe("");
-    expect(gridChar(5, 1)).toBe("");
+    expect(gridChar(3, 1)).toBe("");
+  });
+});
+
+describe("tileGlow", () => {
+  it("is full at the front and out once the hold is up", () => {
+    expect(tileGlow(0, 0.4)).toBe(1);
+    expect(tileGlow(0.4, 0.4)).toBe(0);
+    expect(tileGlow(-0.01, 0.4)).toBe(0);
   });
 
-  it("spaces the dots evenly across and down the character grid", () => {
-    const cellWidth = CELL_HEIGHT_PX * CELL_ASPECT;
-    expect(5 * cellWidth).toBeCloseTo(3 * CELL_HEIGHT_PX);
+  it("fades without ever brightening again", () => {
+    let last = Infinity;
+    for (let a = 0; a < 0.5; a += 0.01) {
+      const k = tileGlow(a, 0.5);
+      expect(k).toBeLessThanOrEqual(last);
+      expect(k).toBeGreaterThanOrEqual(0);
+      last = k;
+    }
+  });
+});
+
+describe("WAVE_GREY", () => {
+  const luma = ([r, g, b]: number[]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+  it("brightens toward the core in dark theme and darkens toward it in light", () => {
+    const dark = WAVE_GREY.dark.map(luma);
+    const light = WAVE_GREY.light.map(luma);
+    for (let i = 1; i < 4; i++) {
+      expect(dark[i]).toBeGreaterThan(dark[i - 1]);
+      expect(light[i]).toBeLessThan(light[i - 1]);
+    }
   });
 });
 
 describe("cellHold", () => {
-  it("flickers each cell for 0.2 to 0.6 seconds", () => {
+  it("lights each tile for 0.2 to 0.6 seconds", () => {
     for (let c = 0; c < 50; c++) {
       const hold = cellHold(c, c * 7);
       expect(hold).toBeGreaterThanOrEqual(0.2);

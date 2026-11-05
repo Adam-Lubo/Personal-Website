@@ -1,22 +1,33 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { CELL_ASPECT, CELL_HEIGHT_PX, GLYPH_RAMP } from "@/lib/ascii";
 import { isBackground, isDecodeKey } from "@/lib/effects";
-import { cellHash, cellHold, gridChar, MAX_SWEEPS, sweepAge, sweepLifetime, type Sweep } from "@/lib/paper";
+import { cellHash, cellHold, gridChar, MAX_SWEEPS, sweepAge, sweepLifetime, tileGlow, WAVE_GREY, type Sweep } from "@/lib/paper";
 import { useSite, type CanvasMode } from "@/lib/store";
+import type { Theme } from "@/lib/theme";
+import { etch, pickColour, rampTable, TILE_H, TILE_W } from "@/lib/tiles";
 import { useReducedMotion } from "@/lib/useReducedMotion";
+import { Bloom } from "./bloom";
 import styles from "./GridPaper.module.css";
 
-const CELL_W = CELL_HEIGHT_PX * CELL_ASPECT;
-const CELL_H = CELL_HEIGHT_PX;
-/** Glyph size in CSS px, a little under the cell height. */
-const GLYPH_PX = 11;
-/** Opacity of the resting grid, and of the characters flickering behind a front. */
+/** Size in CSS px of the paper's marks, and of the glyphs etched into the wave's tiles (as the jellies'). */
+const MARK_PX = 11;
+const ETCH_PX = 9;
+/** Opacity of the resting grid. */
 const GRID_ALPHA = 0.5;
-const FLICKER_ALPHA = 0.8;
-/** Flickering cells change character this many times a second. */
-const FLICKER_RATE = 24;
+/** How much of the jellies' bloom the wave gets in dark theme: enough to glow, not to flare. */
+const WAVE_BLOOM = 0.5;
+const WAVE: Record<Theme, string[]> = { dark: rampTable(WAVE_GREY.dark), light: rampTable(WAVE_GREY.light) };
+
+/** One of the wave's tiles at brightness k (0–1), drawn the way the jellies draw theirs. */
+function drawTile(g: CanvasRenderingContext2D, x: number, y: number, k: number, table: string[], jitter: number) {
+  g.globalAlpha = Math.min(0.85, 0.06 + 0.72 * k);
+  g.fillStyle = pickColour(table, 0.8 * k);
+  g.fillRect(x + 1, y + 1, TILE_W - 1, TILE_H - 1);
+  g.globalAlpha = 0.25 + 0.75 * k;
+  g.fillStyle = pickColour(table, Math.min(1, 0.35 + 0.75 * k));
+  g.fillText(etch(k, jitter), x + TILE_W / 2, y + TILE_H / 2 + 0.5);
+}
 
 /** off: nothing drawn (home). in: the jellies sweeping into paper. on: paper. out: paper sweeping back to the jellies. */
 type Phase = "off" | "in" | "on" | "out";
@@ -25,11 +36,11 @@ const seconds = () => performance.now() / 1000;
 const centre = (): Sweep => ({ x: window.innerWidth / 2, y: window.innerHeight / 2, start: seconds() });
 
 /**
- * Inner pages' background: a still, faint grid of · and + on an ASCII character grid, drawn on a 2D
- * canvas above the jellies. Entering an inner page sweeps the jellies into the grid from the centre;
- * going home sweeps it back out. While it's shown, a click on the bare page sweeps from that spot and
- * space sweeps from the centre. It draws only while a sweep runs, and once it covers the screen the
- * jellies beneath stop drawing.
+ * Inner pages' background: a still, faint grid of · and + on the jellies' tile grid, drawn on a 2D
+ * canvas above the jellies. Entering an inner page sends a wave of grey glow tiles out from the centre
+ * that fade into the paper; going home, the wave fades back out to the jellies. While it's shown, a
+ * click on the bare page sends a wave from that spot and space sends one from the centre. It draws
+ * only while a wave runs, and once the paper covers the screen the jellies beneath stop drawing.
  */
 export function GridPaper() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -38,7 +49,11 @@ export function GridPaper() {
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx) return;
+    // The wave's tiles go on their own layer, so in dark theme only they get the bloom.
+    const layer = document.createElement("canvas");
+    const lctx = layer.getContext("2d");
+    if (!canvas || !ctx || !lctx) return;
+    const bloom = new Bloom();
     const { setBackdropCovered } = useSite.getState();
 
     let phase: Phase = "off";
@@ -54,9 +69,14 @@ export function GridPaper() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = window.innerWidth;
       const h = window.innerHeight;
-      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-        canvas.width = Math.round(w * dpr);
-        canvas.height = Math.round(h * dpr);
+      const pw = Math.round(w * dpr);
+      const ph = Math.round(h * dpr);
+      // Checks the layer, not the canvas: a re-run of this effect starts a fresh layer on a canvas
+      // that's already the right size.
+      if (layer.width !== pw || layer.height !== ph) {
+        canvas.width = layer.width = pw;
+        canvas.height = layer.height = ph;
+        bloom.resize(pw, ph);
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
@@ -76,52 +96,68 @@ export function GridPaper() {
 
       const css = getComputedStyle(document.documentElement);
       const bg = css.getPropertyValue("--bg").trim();
-      ctx.font = `${GLYPH_PX}px ${getComputedStyle(document.body).fontFamily}`;
+      const muted = css.getPropertyValue("--muted").trim();
+      const family = getComputedStyle(document.body).fontFamily;
+      const { theme } = useSite.getState();
+      const wave = WAVE[theme];
+      ctx.font = `${MARK_PX}px ${family}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       if (phase === "on") {
         ctx.fillStyle = bg;
         ctx.fillRect(0, 0, w, h);
       }
+      lctx.setTransform(1, 0, 0, 1, 0, 0);
+      lctx.clearRect(0, 0, pw, ph);
+      lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      lctx.font = `${ETCH_PX}px ${family}`;
+      lctx.textAlign = "center";
+      lctx.textBaseline = "middle";
 
-      const muted = css.getPropertyValue("--muted").trim();
-      const tick = Math.floor(t * FLICKER_RATE);
-      const cols = Math.ceil(w / CELL_W);
-      const rows = Math.ceil(h / CELL_H);
+      let lit = false;
+      const cols = Math.ceil(w / TILE_W);
+      const rows = Math.ceil(h / TILE_H);
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
-          const x = (c + 0.5) * CELL_W;
-          const y = (r + 0.5) * CELL_H;
+          const x = c * TILE_W;
+          const y = r * TILE_H;
+          const cx = x + TILE_W / 2;
+          const cy = y + TILE_H / 2;
           const hold = cellHold(c, r);
           let covered = phase === "on";
-          let flickering = false;
+          let glow = 0;
           if (transition) {
-            const age = sweepAge(transition, t, x, y, h);
-            // In: paper once the front arrives. Out: paper until the front passes and the cell settles.
+            const age = sweepAge(transition, t, cx, cy, h);
+            // In: paper once the front arrives. Out: paper until the front passes and the tile fades.
             covered = phase === "in" ? age >= 0 : age < hold;
-            flickering = age >= 0 && age < hold;
+            glow = tileGlow(age, hold);
           }
           if (!covered) continue;
-          for (const s of sweeps) {
-            const age = sweepAge(s, t, x, y, h);
-            if (age >= 0 && age < hold) flickering = true;
-          }
+          for (const s of sweeps) glow = Math.max(glow, tileGlow(sweepAge(s, t, cx, cy, h), hold));
 
           if (phase !== "on") {
             ctx.globalAlpha = 1;
             ctx.fillStyle = bg;
-            ctx.fillRect(c * CELL_W, r * CELL_H, CELL_W + 0.5, CELL_H + 0.5);
+            ctx.fillRect(x, y, TILE_W + 0.5, TILE_H + 0.5);
           }
-          const glyph = flickering
-            ? GLYPH_RAMP[1 + Math.floor(cellHash(c + tick, r) * (GLYPH_RAMP.length - 1))]
-            : gridChar(c, r);
-          if (!glyph) continue;
-          ctx.globalAlpha = flickering ? FLICKER_ALPHA : GRID_ALPHA;
+          if (glow > 0) {
+            drawTile(lctx, x, y, glow, wave, cellHash(c, r) - 0.5);
+            lit = true;
+            continue;
+          }
+          const mark = gridChar(c, r);
+          if (!mark) continue;
+          ctx.globalAlpha = GRID_ALPHA;
           ctx.fillStyle = muted;
-          ctx.fillText(glyph, x, y);
+          ctx.fillText(mark, cx, cy);
         }
       }
       ctx.globalAlpha = 1;
+      if (lit) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(layer, 0, 0);
+        if (theme === "dark") bloom.apply(ctx, layer, WAVE_BLOOM);
+      }
       return transition !== null || sweeps.length > 0;
     };
 

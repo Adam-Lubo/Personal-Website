@@ -3,15 +3,15 @@ import { range, ROLES } from "./experience";
 
 describe("range", () => {
   it("says now while a role is ongoing", () => {
-    expect(range({ from: "2026.06" })).toBe("2026.06–now");
+    expect(range({ from: "2026.06" })).toBe("2026.06-now");
   });
 
   it("drops the repeated year within one year", () => {
-    expect(range({ from: "2026.05", to: "2026.08" })).toBe("2026.05–08");
+    expect(range({ from: "2026.05", to: "2026.08" })).toBe("2026.05-08");
   });
 
   it("keeps both years across years", () => {
-    expect(range({ from: "2024.08", to: "2025.05" })).toBe("2024.08–2025.05");
+    expect(range({ from: "2024.08", to: "2025.05" })).toBe("2024.08-2025.05");
   });
 });
 

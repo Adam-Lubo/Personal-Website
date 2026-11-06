@@ -20,7 +20,7 @@ export const ROLES: Role[] = [
     title: "Cofounder & Managing Partner",
     place: "Amherst, MA",
     from: "2026.06",
-    summary: "A student-led AI advisory and venture incubator. I own its technical direction and advisory practice.",
+    summary: "Leading student driven AI advisory and venture incubator group.",
   },
   {
     slug: "loman-ai",
@@ -54,7 +54,7 @@ export const ROLES: Role[] = [
     title: "President",
     place: "Amherst, MA",
     from: "2024.08",
-    summary: "Student AI club: hands-on project groups and weekly paper discussions.",
+    summary: "Leading the premier AI club of UMass.",
   },
 ];
 
@@ -69,9 +69,9 @@ export const EDUCATION = {
   ],
 };
 
-/** A role's dates: "2026.06–now", "2026.05–08" within one year, or "2024.08–2025.05" across years. */
+/** A role's dates: "2026.06-now", "2026.05-08" within one year, or "2024.08-2025.05" across years. */
 export function range({ from, to }: Pick<Role, "from" | "to">) {
-  if (!to) return `${from}–now`;
-  if (to.slice(0, 4) === from.slice(0, 4)) return `${from}–${to.slice(5)}`;
-  return `${from}–${to}`;
+  if (!to) return `${from}-now`;
+  if (to.slice(0, 4) === from.slice(0, 4)) return `${from}-${to.slice(5)}`;
+  return `${from}-${to}`;
 }

@@ -17,7 +17,7 @@ export default function Home() {
         </div>
         <p>Hi, I&rsquo;m Adam Lubomirski.</p>
         <p>CS @ UMass Amherst.</p>
-        <p>I work at the intersection of research, engineering, and startups. Basically, wherever interesting problems can be solved with AI.</p>
+        <p>I work at the intersection of research, engineering, and entrepreneurship. Basically, wherever interesting problems can be solved with AI.</p>
         <ul className={styles.links}>
           <li><a href="https://github.com/Adam-Lubo">github</a></li>
           <li><a href="https://linkedin.com/in/adamlubomirski">linkedin</a></li>

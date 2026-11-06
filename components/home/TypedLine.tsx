@@ -8,24 +8,22 @@ import styles from "./TypedLine.module.css";
 /**
  * Types its text out once. Full text is always available to assistive tech.
  * `cursor="stay"` leaves a blinking cursor; `"while-typing"` shows a solid one only while typing.
- * With `startInView`, typing waits until the line is on screen (see useStartAt).
+ * Inside a PrintSequence, typing waits its turn in the page (see useStartAt).
  */
 export function TypedLine({
   text,
   delay = 600,
   speed = 45,
   cursor = "stay",
-  startInView = false,
 }: {
   text: string;
   delay?: number;
   speed?: number;
   cursor?: "stay" | "while-typing";
-  startInView?: boolean;
 }) {
   const reduced = useReducedMotion();
   const ref = useRef<HTMLParagraphElement>(null);
-  const started = useStartAt(ref, delay, startInView);
+  const started = useStartAt(ref, delay);
   const [typed, setTyped] = useState(0);
   const shown = reduced ? text.length : typed;
   const showCursor = cursor === "stay" || (shown > 0 && shown < text.length);

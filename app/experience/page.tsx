@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { CanvasMode } from "@/components/canvas/useCanvasMode";
 import { Education, EDUCATION_LINES } from "@/components/experience/Education";
+import { PrintSequence } from "@/components/experience/PrintSequence";
 import { Timeline } from "@/components/experience/Timeline";
 import { TypedLine } from "@/components/home/TypedLine";
 import { Panel } from "@/components/panel/Panel";
@@ -14,6 +15,7 @@ export const metadata: Metadata = {
 const EDU_COMMAND = "$ cat education.txt";
 const LOG_COMMAND = "$ git log --graph";
 // Each command types after the output before it, and each prints its own output once it has typed.
+// PrintSequence keeps that order however the page is scrolled meanwhile.
 const AT = experienceTiming(EDU_COMMAND, LOG_COMMAND, EDUCATION_LINES);
 
 export default function Experience() {
@@ -31,15 +33,17 @@ export default function Experience() {
           </li>
         </ul>
 
-        <div className={styles.command}>
-          <TypedLine text={EDU_COMMAND} delay={AT.eduCommandAt} speed={COMMAND_SPEED} cursor="while-typing" startInView />
-        </div>
-        <Education printAt={AT.eduAt} />
+        <PrintSequence>
+          <div className={styles.command}>
+            <TypedLine text={EDU_COMMAND} delay={AT.eduCommandAt} speed={COMMAND_SPEED} cursor="while-typing" />
+          </div>
+          <Education printAt={AT.eduAt} />
 
-        <div className={styles.command}>
-          <TypedLine text={LOG_COMMAND} delay={AT.logCommandAt} speed={COMMAND_SPEED} cursor="while-typing" startInView />
-        </div>
-        <Timeline printFrom={AT.rowsAt} />
+          <div className={styles.command}>
+            <TypedLine text={LOG_COMMAND} delay={AT.logCommandAt} speed={COMMAND_SPEED} cursor="while-typing" />
+          </div>
+          <Timeline printFrom={AT.rowsAt} />
+        </PrintSequence>
       </Panel>
     </>
   );

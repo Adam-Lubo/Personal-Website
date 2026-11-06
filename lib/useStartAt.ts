@@ -1,44 +1,28 @@
 "use client";
 
-import { type RefObject, useEffect, useState } from "react";
+import { createContext, type RefObject, useContext, useEffect, useState } from "react";
+import type { PrintSequence } from "./printSequence";
 
-/** Wait before starting an element that was scrolled to after load. */
-const SCROLLED_TO_DELAY_MS = 80;
+/** Set by a PrintSequence provider; elements under it start in page order (see lib/printSequence). */
+export const PrintSequenceContext = createContext<PrintSequence | null>(null);
 
 /**
- * Turns true once, `delay` ms after mounting. With `inView`, it waits until the element is on screen:
- * `delay` then applies only to elements visible at load, so a stack of them can be staggered, and
- * elements scrolled to later start almost at once.
+ * Turns true once. Inside a PrintSequence, `delay` is the element's place in the page's schedule and it
+ * starts in turn, as it's scrolled to. Outside one, it starts `delay` ms after mounting.
  */
-export function useStartAt(ref: RefObject<Element | null>, delay: number, inView = false) {
+export function useStartAt(ref: RefObject<Element | null>, delay: number) {
+  const sequence = useContext(PrintSequenceContext);
   const [started, setStarted] = useState(false);
 
   useEffect(() => {
-    let id: ReturnType<typeof setTimeout>;
     const start = () => setStarted(true);
-
-    if (!inView) {
-      id = setTimeout(start, delay);
+    if (!sequence) {
+      const id = setTimeout(start, delay);
       return () => clearTimeout(id);
     }
-
     const el = ref.current;
-    if (!el) return;
-    // The observer's first report is the element's state at load, however late a busy page delivers it.
-    let first = true;
-    const io = new IntersectionObserver(([entry]) => {
-      const atLoad = first;
-      first = false;
-      if (!entry.isIntersecting) return;
-      io.disconnect();
-      id = setTimeout(start, atLoad ? delay : SCROLLED_TO_DELAY_MS);
-    });
-    io.observe(el);
-    return () => {
-      io.disconnect();
-      clearTimeout(id);
-    };
-  }, [ref, delay, inView]);
+    return el ? sequence.add(el, delay, start) : undefined;
+  }, [ref, delay, sequence]);
 
   return started;
 }

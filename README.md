@@ -17,6 +17,6 @@ Stack: Next.js (App Router) · zustand · a plain 2D canvas (no WebGL).
 
 ## Credits
 
-- **Inspiration** (ideas only, no code taken; the jellies are written from scratch):
+- **Inspiration**:
   - daoho.dev: https://www.daoho.dev/ · https://github.com/Dao-Ho/portfolio
   - ascii-sharks: https://github.com/stackedlol/ascii-sharks

@@ -152,7 +152,7 @@ describe("World", () => {
     const w = world(7);
     for (let i = 0; i < 30; i++) w.step();
     const targets = w.jellies.map((j) => j.hueTarget);
-    w.centreRipple();
+    w.ripple(W / 2, H / 2);
     for (let i = 0; i < 4 / STEP; i++) w.step();
     w.jellies.forEach((j, k) => expect(j.hueTarget).toBeCloseTo(targets[k] + COLOUR_STEP, 9));
     expect(w.rings).toHaveLength(0);

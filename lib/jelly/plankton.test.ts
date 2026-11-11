@@ -113,9 +113,9 @@ describe("World plankton", () => {
     return w;
   }
 
-  it("sends a wave of light out with a space ring", () => {
+  it("sends a wave of light out with a ring", () => {
     const w = world();
-    w.centreRipple();
+    w.ripple(W / 2, H / 2);
     for (let k = 0; k < 0.5 / STEP; k++) w.step();
     const p = w.plankton;
     const r = w.ringRadius(w.rings[0]);
@@ -143,7 +143,7 @@ describe("World plankton", () => {
 
   it("goes dark again with no rings, and a reset puts everything out", () => {
     const w = world();
-    w.centreRipple();
+    w.ripple(W / 2, H / 2);
     for (let k = 0; k < 0.3 / STEP; k++) w.step();
     expect(lit(w.plankton).length).toBeGreaterThan(0);
     w.plankton.reset();

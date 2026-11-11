@@ -1,4 +1,5 @@
 import { BIOLUME, inkRamp, paletteAt, type Ramp } from "@/lib/jelly/colour";
+import type { Dive } from "@/lib/jelly/dive";
 import { bellFrame, type BellFrame, type Jelly } from "@/lib/jelly/jelly";
 import { clamp, hash3, smoothstep, TAU } from "@/lib/jelly/maths";
 import type { World } from "@/lib/jelly/world";
@@ -25,6 +26,13 @@ const plankGlyph = (v: number) => (v < 0.15 ? ":" : v < 0.4 ? "+" : "*");
 const PLANKTON_TILE = 0.5;
 /** The plankton's colour table, built once. */
 const PLANKTON_RAMP = rampTable(BIOLUME);
+/** A plankton speck faster than this (px/s) leaves a streak, this long per px/s of speed, up to a cap (px). */
+const TRAIL_SPEED = 70;
+const TRAIL_LENGTH = 0.12;
+const MAX_TRAIL = 140;
+/** In a dive, snow streaks this long per px/s of its speed, px, up to this many cells. */
+const SNOW_STREAK = 0.045;
+const MAX_SNOW_STREAK_CELLS = 10;
 
 /** A page element the jellies fade under, in canvas (= viewport) CSS px. */
 export interface DimBox {
@@ -92,6 +100,8 @@ export class JellyRenderer {
   private cols = 0;
   private rows = 0;
   private dim = DIM.dark;
+  /** How far up this frame's jellies are drawn from where they are, px (a dive's camera). */
+  private lift = 0;
 
   // Per-cell buffers: the bell's summed light, its strongest single contribution, which jelly that
   // was and the glyph hash pinned to its body; and the strands' light, kind, direction and owner.
@@ -104,8 +114,12 @@ export class JellyRenderer {
   private strandDx = new Float32Array(0);
   private strandDy = new Float32Array(0);
   private strandOwner = new Uint8Array(0);
-  // The brightest plankton speck in each cell.
+  // The brightest plankton speck in each cell; and the brightest streak trailing a fast one, and
+  // which way that speck was going.
   private plankton = new Float32Array(0);
+  private trail = new Float32Array(0);
+  private trailDx = new Float32Array(0);
+  private trailDy = new Float32Array(0);
 
   private constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -161,6 +175,9 @@ export class JellyRenderer {
     this.strandDy = new Float32Array(n);
     this.strandOwner = new Uint8Array(n);
     this.plankton = new Float32Array(n);
+    this.trail = new Float32Array(n);
+    this.trailDx = new Float32Array(n);
+    this.trailDy = new Float32Array(n);
   }
 
   render(world: World, theme: Theme): void {
@@ -168,9 +185,12 @@ export class JellyRenderer {
     this.bell.fill(0);
     this.bellTop.fill(0);
     this.strand.fill(0);
+    const dive = world.dive;
+    this.lift = dive ? dive.lift : 0;
+    const light = dive ? dive.jellyLight : 1;
     world.jellies.forEach((j, owner) => {
-      this.stampBell(j, owner);
-      this.stampStrands(j, owner);
+      this.stampBell(j, owner, light);
+      this.stampStrands(j, owner, light);
     });
 
     const dark = theme === "dark";
@@ -192,13 +212,15 @@ export class JellyRenderer {
     };
     const snap = (v: number, cell: number) => (Math.floor(v / cell) + 0.5) * cell;
 
-    // Marine snow, behind everything.
+    // Marine snow, behind everything; in a dive its dots give way to streaks.
+    const dots = 1 - (dive ? dive.streak : 0);
     for (const s of world.snow) {
       const x = snap(s.x, CELL_W);
       const y = snap(s.y, CELL_H);
-      glyph(".", x, y, s.alpha * this.dimAt(x, y), pick(base, 0.35));
+      glyph(".", x, y, s.alpha * dots * this.dimAt(x, y), pick(base, 0.35));
     }
     if (dark) this.drawPlankton(world, PLANKTON_RAMP);
+    if (dive) this.drawSnowStreaks(world, dive, dark, base, glyph);
 
     for (let r = 0; r < this.rows; r++) {
       for (let c = 0; c < this.cols; c++) {
@@ -257,13 +279,18 @@ export class JellyRenderer {
     ctx.globalAlpha = 1;
     ctx.fillStyle = css(THEME_BG[theme].map((v) => v * 255));
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    // A dive deepens the whole scene, bloom and all.
+    const scene = dive ? clamp(dive.sceneLight, 0, 1) : 1;
+    ctx.globalAlpha = scene;
     ctx.drawImage(this.layer, 0, 0);
-    if (dark) this.glow.apply(ctx, this.layer);
+    ctx.globalAlpha = 1;
+    if (dark) this.glow.apply(ctx, this.layer, scene);
   }
 
   /**
    * Glowing plankton, behind the jellies: each cell shows its brightest speck as a glyph that grows
-   * from a dot to a star with brightness, and the brightest cells get a glow tile behind it.
+   * from a dot to a star with brightness, and the brightest cells get a glow tile behind it. A fast
+   * speck leaves a streak behind it, like a long exposure, drawn as line glyphs along its path.
    */
   private drawPlankton(world: World, table: string[]): void {
     const p = world.plankton;
@@ -281,8 +308,45 @@ export class JellyRenderer {
       any = true;
     }
     if (!any) return;
+    const trail = this.trail;
+    trail.fill(0);
+    for (let i = 0; i < p.count; i++) {
+      const v = p.glow[i];
+      if (v < 0.05) continue;
+      const vx = p.vx[i];
+      const vy = p.vy[i];
+      const speed = Math.hypot(vx, vy);
+      if (speed < TRAIL_SPEED) continue;
+      const len = Math.min(MAX_TRAIL, speed * TRAIL_LENGTH);
+      const steps = Math.ceil(len / (CELL_W * 0.6));
+      for (let s = 1; s <= steps; s++) {
+        const u = s / steps;
+        const x = p.x[i] - (vx / speed) * len * u;
+        const y = p.y[i] - (vy / speed) * len * u;
+        const c = Math.floor(x / CELL_W);
+        const r = Math.floor(y / CELL_H);
+        if (c < 0 || r < 0 || c >= this.cols || r >= this.rows) continue;
+        const k = r * this.cols + c;
+        const tv = v * 0.8 * (1 - u);
+        if (tv > trail[k]) {
+          trail[k] = tv;
+          this.trailDx[k] = vx;
+          this.trailDy[k] = vy;
+        }
+      }
+    }
     const g = this.lctx;
     for (let k = 0; k < cells.length; k++) {
+      if (trail[k] > cells[k] && trail[k] > 0.04) {
+        const c = k % this.cols;
+        const r = (k - c) / this.cols;
+        const x = (c + 0.5) * CELL_W;
+        const y = (r + 0.5) * CELL_H;
+        g.globalAlpha = Math.min(1, 0.3 + 0.9 * trail[k]) * this.dimAt(x, y);
+        g.fillStyle = pick(table, 0.4 + 0.5 * trail[k]);
+        g.fillText(lineGlyph(this.trailDx[k], this.trailDy[k]), x, y + 0.5);
+        continue;
+      }
       const v = Math.min(1, cells[k]);
       if (v === 0) continue;
       const c = k % this.cols;
@@ -303,6 +367,39 @@ export class JellyRenderer {
     }
   }
 
+  /**
+   * A dive's snow, rushing up: each speck becomes a line glyph with a tail trailing below it, longer
+   * the faster it goes. Plankton cyan in dark theme, the scene's ink in light.
+   */
+  private drawSnowStreaks(
+    world: World,
+    dive: Dive,
+    dark: boolean,
+    base: string[],
+    glyph: (chr: string, x: number, y: number, alpha: number, color: string) => void,
+  ): void {
+    const e = dive.streak;
+    if (e < 0.01) return;
+    const cells = Math.min(MAX_SNOW_STREAK_CELLS, (dive.snowSpeed * SNOW_STREAK) / CELL_H);
+    for (const s of world.snow) {
+      if (s.y < -CELL_H * MAX_SNOW_STREAK_CELLS || s.y > this.height + CELL_H) continue;
+      // On the cell grid, like everything else.
+      const x = (Math.floor(s.x / CELL_W) + 0.5) * CELL_W;
+      const y0 = (Math.floor(s.y / CELL_H) + 0.5) * CELL_H;
+      const a0 = s.alpha * (0.6 + 2.4 * e) * e;
+      glyph(cells < 0.7 ? "." : "|", x, y0, a0 * this.dimAt(x, y0), dark ? pick(PLANKTON_RAMP, 0.3 + 0.3 * e) : pick(base, 0.5));
+      for (let k = 1; k <= Math.ceil(cells); k++) {
+        const y = y0 + k * CELL_H;
+        if (y > this.height) break;
+        const cover = Math.min(1, cells - (k - 1));
+        const fade = (1 - (k - 1) / cells) ** 1.5;
+        const a = a0 * 0.8 * cover * fade;
+        if (a < 0.01) continue;
+        glyph("|", x, y, a * this.dimAt(x, y), dark ? pick(PLANKTON_RAMP, 0.2 + 0.25 * fade) : pick(base, 0.45));
+      }
+    }
+  }
+
   /** How much of a jelly shows at (x, y): the theme's DIM under page text, easing back to 1 around it. */
   private dimAt(x: number, y: number): number {
     let d = Infinity;
@@ -320,25 +417,27 @@ export class JellyRenderer {
    * wall and two gonad horseshoes show as lines. Light adds up where jellies overlap; the jelly giving
    * a cell the most light owns it.
    */
-  private stampBell(j: Jelly, owner: number): void {
+  private stampBell(j: Jelly, owner: number, gain: number): void {
     const b = bellFrame(j);
     const { w, h, e } = b;
-    const cx = j.x + b.fx * h * 0.45;
-    const cy = j.y + b.fy * h * 0.45;
+    const jx = j.x;
+    const jy = j.y - this.lift;
+    const cx = jx + b.fx * h * 0.45;
+    const cy = jy + b.fy * h * 0.45;
     const reach = Math.max(w, h) + Math.max(CELL_W, CELL_H) * 1.5;
     const c0 = Math.max(0, Math.floor((cx - reach) / CELL_W));
     const c1 = Math.min(this.cols - 1, Math.floor((cx + reach) / CELL_W));
     const r0 = Math.max(0, Math.floor((cy - reach) / CELL_H));
     const r1 = Math.min(this.rows - 1, Math.floor((cy + reach) / CELL_H));
-    const glow = (1 + 0.3 * j.c + 0.6 * j.flare + 0.9 * j.flash) * j.brightness;
+    const glow = (1 + 0.3 * j.c + 0.6 * j.flare + 0.9 * j.flash) * j.brightness * gain;
     // Glyph hashes use the body at rest size, so glyphs ride with it as it beats.
     const restA = j.R / w / CELL_W;
     const restF = (0.85 * j.R) / h / CELL_H;
 
     for (let r = r0; r <= r1; r++) {
       for (let c = c0; c <= c1; c++) {
-        const px = (c + 0.5) * CELL_W - j.x;
-        const py = (r + 0.5) * CELL_H - j.y;
+        const px = (c + 0.5) * CELL_W - jx;
+        const py = (r + 0.5) * CELL_H - jy;
         const a = px * b.sx + py * b.sy;
         const f = px * b.fx + py * b.fy;
         if (f < -e - CELL_H || f > h + CELL_H) continue;
@@ -382,7 +481,8 @@ export class JellyRenderer {
   }
 
   /** Oral arms (a few cells wide near the root) and fringe tentacles (one cell), traced along their chains. */
-  private stampStrands(j: Jelly, owner: number): void {
+  private stampStrands(j: Jelly, owner: number, gain: number): void {
+    const lift = this.lift;
     const stepLen = Math.min(CELL_W, CELL_H) * 0.5;
     for (const s of j.strands) {
       const arm = s.kind === "arm";
@@ -398,7 +498,7 @@ export class JellyRenderer {
         const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / stepLen));
         for (let k = 0; k < steps; k++) {
           const u = (i + k / steps) / (n - 1);
-          this.mark(x0 + (dx * k) / steps, y0 + (dy * k) / steps, base * (1 - 0.6 * u) * j.brightness, kind, dx, dy, width * (1 - 0.5 * u), owner);
+          this.mark(x0 + (dx * k) / steps, y0 + (dy * k) / steps - lift, base * (1 - 0.6 * u) * j.brightness * gain, kind, dx, dy, width * (1 - 0.5 * u), owner);
         }
       }
     }

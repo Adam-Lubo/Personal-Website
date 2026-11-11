@@ -1,8 +1,9 @@
 // The jellies' world: who's swimming where, the click rings spreading through the water, the specks
-// of marine snow, and the plankton that glows where the water is stirred. Pure: no DOM. Units are CSS
-// px and seconds; y points down.
+// of marine snow, the plankton that glows where the water is stirred, and the space key's dive. Pure:
+// no DOM. Units are CSS px and seconds; y points down.
 
 import { COLOUR_STEP, LOOP_SECONDS } from "./colour";
+import { Dive } from "./dive";
 import {
   beat,
   bellCapsule,
@@ -47,9 +48,11 @@ const SNOW = 70;
 const RING_GLOW = 0.9;
 /** Where in its beat, near the end of the squeeze, a jelly sheds sparks off its rim. */
 const SPARK_AT = 0.18;
-/** How bright those sparks are, and a bump's: a fraction of a ring's glow, so space stays the big moment. */
+/** How bright those sparks are, and a bump's: a fraction of a ring's glow, so a click stays the big moment. */
 const PULSE_GLOW = 0.2;
 const BUMP_GLOW = 0.35;
+/** Longest walls ignore a jelly swimming in from off screen, s, should it never quite arrive. */
+const ARRIVE_SECONDS = 10;
 
 export const jellyCount = (width: number) => (width < PHONE_WIDTH ? 5 : 7);
 export const jellyDepth = (i: number, n: number) => (n > 1 ? 0.3 + (0.7 * i) / (n - 1) : 1);
@@ -79,6 +82,8 @@ export class World {
   rings: Ring[] = [];
   snow: Speck[] = [];
   plankton: Plankton;
+  /** The space key's dive, while one is playing. */
+  dive: Dive | null = null;
   width = 0;
   height = 0;
   /** Simulated seconds. */
@@ -86,6 +91,8 @@ export class World {
   /** Where the colour loop is, 0–1. */
   loop = 0;
   private backlog = 0;
+  /** Jellies still swimming in from off screen, and when each set off: walls leave them be till they arrive. */
+  private readonly arriving = new Map<Jelly, number>();
 
   constructor(private readonly rand: () => number) {
     this.plankton = new Plankton(rand);
@@ -150,9 +157,67 @@ export class World {
     if (this.rings.length > MAX_RINGS) this.rings.shift();
   }
 
-  /** A ring from the middle of the screen, for the space key. */
-  centreRipple(): void {
-    this.ripple(this.width / 2, this.height / 2);
+  /** Start a dive, unless one is already playing. Returns whether it started. */
+  startDive(): boolean {
+    if (this.dive) return false;
+    this.dive = new Dive(this, this.rand);
+    return true;
+  }
+
+  /**
+   * Swap every jelly for a fresh one waiting just past an edge, pointed in and already gliding, with
+   * the colours dealt out afresh. Each picks a random spot on the screen's perimeter, so longer edges
+   * get more of them. Walls leave each one be until its bell is fully on screen (or ARRIVE_SECONDS
+   * pass); steering alone brings it in.
+   */
+  respawn(): void {
+    this.spawn();
+    const js = this.jellies;
+    const n = js.length;
+    const hues = js.map((_, i) => i / n);
+    for (let i = n - 1; i > 0; i--) {
+      const k = Math.floor(this.rand() * (i + 1));
+      [hues[i], hues[k]] = [hues[k], hues[i]];
+    }
+    const turn = this.rand();
+    js.forEach((j, i) => {
+      j.hue = j.hueTarget = hues[i] + turn;
+      const out = (1.6 + 1.6 * this.rand()) * j.R;
+      const lean = (this.rand() - 0.5) * 0.6;
+      // A point on the perimeter: 0 left, 1 right, 2 top, 3 bottom.
+      const p = this.rand() * 2 * (this.width + this.height);
+      const edge = p < this.height ? 0 : p < 2 * this.height ? 1 : p < 2 * this.height + this.width ? 2 : 3;
+      const span = edge < 2 ? this.height : this.width;
+      const at = 1.2 * j.R + this.rand() * Math.max(0, span - 2.4 * j.R);
+      if (edge === 0) {
+        j.x = -out;
+        j.y = at;
+        j.theta = Math.PI / 2 + lean;
+      } else if (edge === 1) {
+        j.x = this.width + out;
+        j.y = at;
+        j.theta = -Math.PI / 2 + lean;
+      } else if (edge === 2) {
+        j.x = at;
+        j.y = -out;
+        j.theta = Math.PI + lean;
+      } else {
+        j.x = at;
+        j.y = this.height + out;
+        j.theta = lean;
+      }
+      // A glide that drag spends by the time the bell is about a body's width inside.
+      const speed = 1.3 * (out + 1.1 * j.R);
+      j.vx = Math.sin(j.theta) * speed;
+      j.vy = -Math.cos(j.theta) * speed;
+      layStrands(j);
+      this.arriving.set(j, this.time);
+    });
+  }
+
+  /** Whether a jelly is still swimming in from off screen. */
+  isArriving(j: Jelly): boolean {
+    return this.arriving.has(j);
   }
 
   step(): void {
@@ -203,6 +268,10 @@ export class World {
         s.x = this.rand() * this.width;
       }
     }
+    if (this.dive) {
+      this.dive.step(this, dt);
+      if (this.dive.done) this.dive = null;
+    }
     this.plankton.step(dt);
   }
 
@@ -236,6 +305,7 @@ export class World {
   private spawn(): void {
     const n = jellyCount(this.width);
     this.jellies = [];
+    this.arriving.clear();
     for (let i = 0; i < n; i++) {
       const z = jellyDepth(i, n);
       const R = jellyRadius(this.width, this.height, z);
@@ -353,7 +423,7 @@ export class World {
   /**
    * Soft bounces. Overlapping bells (as capsules) are eased apart (half the overlap each step, the lighter one moving
    * more) and lose their closing speed, part of which comes back the other way; then walls push any
-   * bell fully back on screen. A bump tips a bell away and makes it flare.
+   * bell fully back on screen (except one still swimming in from off screen). A bump tips a bell away and makes it flare.
    */
   private collide(): void {
     const js = this.jellies;
@@ -400,6 +470,13 @@ export class World {
       const b = bellFrame(j);
       const cap = bellCapsule(j, b);
       const box = capsuleBounds(cap);
+      // One swimming in from off screen isn't walled until it has arrived.
+      const since = this.arriving.get(j);
+      if (since !== undefined) {
+        const inside = box.left >= 0 && box.right <= this.width && box.top >= 0 && box.bottom <= this.height;
+        if (inside || this.time - since > ARRIVE_SECONDS) this.arriving.delete(j);
+        else continue;
+      }
       const wall = (nx: number, ny: number, depth: number) => {
         j.x += nx * depth;
         j.y += ny * depth;

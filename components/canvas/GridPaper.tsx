@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { isBackground, isDecodeKey } from "@/lib/effects";
 import {
   bandSpans,
@@ -69,11 +70,23 @@ const centre = (): Sweep => ({ x: window.innerWidth / 2, y: window.innerHeight /
  *
  * A page change keeps the new page's text hidden (data-page-waiting on <html>) until the wave has
  * passed its panel, then lets it fade in. Opening an inner page directly starts on the paper, with no
- * jellies and no wave, since there's no page to change from.
+ * jellies and no wave, since there's no page to change from. Going from one inner page to another, the
+ * paper stays and a sweep from the centre (as space sends) brings the new page in the same way.
  */
 export function GridPaper() {
   const ref = useRef<HTMLCanvasElement>(null);
   const reduced = useReducedMotion();
+  /** Set by the effect below: sweeps the paper for a change between two inner pages. */
+  const sweepPage = useRef<(() => void) | null>(null);
+  const pathname = usePathname();
+  const shownPath = useRef(pathname);
+  // A layout effect, so the new page's text is hidden before it's first drawn. It runs before the
+  // page's own (useCanvasMode); if the page is leaving or entering paper instead, that wave takes over.
+  useLayoutEffect(() => {
+    if (shownPath.current === pathname) return;
+    shownPath.current = pathname;
+    sweepPage.current?.();
+  }, [pathname]);
 
   useEffect(() => {
     const canvas = ref.current;
@@ -409,7 +422,8 @@ export function GridPaper() {
       const t = seconds();
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      if (revealAt !== null && (t >= revealAt || !transition)) reveal();
+      // The text is held for a page change's wave or sweep; with neither left running, show it.
+      if (revealAt !== null && (t >= revealAt || !(transition || sweeps.length))) reveal();
       if (transition && t - transition.start >= sweepLifetime(transition, vw, vh)) {
         setTransition(null);
         if (phase === "in") {
@@ -522,6 +536,14 @@ export function GridPaper() {
     if (!reduced) {
       window.addEventListener("pointerdown", down);
       window.addEventListener("keydown", key);
+      // Between two inner pages the paper is already whole: sweep it and hold the new text for the sweep.
+      sweepPage.current = () => {
+        if (phase !== "on") return;
+        const sweep = centre();
+        sweeps = [sweep, ...sweeps].slice(0, MAX_SWEEPS);
+        holdBack(sweep);
+        animate();
+      };
     }
     window.addEventListener("resize", redraw);
     // The first frames may use a fallback font; redraw once Plex Mono is in.
@@ -534,6 +556,7 @@ export function GridPaper() {
 
     return () => {
       alive = false;
+      sweepPage.current = null;
       reveal();
       cancelAnimationFrame(raf);
       unsubscribe();

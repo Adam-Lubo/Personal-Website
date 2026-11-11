@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { COLOUR_STEP } from "./colour";
-import { bellCircle, makeJelly } from "./jelly";
+import { bellCapsule, bellFrame, capsuleBounds, capsuleGap, makeJelly } from "./jelly";
 import { rng } from "./maths";
 import { STEP, World } from "./world";
 
@@ -16,12 +16,11 @@ function world(seed = 42, width = W, height = H) {
 /** The worst pair overlap, as a fraction of the smaller bell's radius (0 when none touch). */
 function worstOverlap(w: World) {
   let worst = 0;
-  const circles = w.jellies.map((j) => bellCircle(j));
-  for (let a = 0; a < circles.length; a++) {
-    for (let b = a + 1; b < circles.length; b++) {
-      const d = Math.hypot(circles[a].x - circles[b].x, circles[a].y - circles[b].y);
-      const overlap = circles[a].r + circles[b].r - d;
-      worst = Math.max(worst, overlap / Math.min(circles[a].r, circles[b].r));
+  const caps = w.jellies.map((j) => bellCapsule(j));
+  for (let a = 0; a < caps.length; a++) {
+    for (let b = a + 1; b < caps.length; b++) {
+      const overlap = -capsuleGap(caps[a], caps[b]).gap;
+      worst = Math.max(worst, overlap / Math.min(w.jellies[a].R, w.jellies[b].R));
     }
   }
   return worst;
@@ -31,10 +30,57 @@ function worstOverlap(w: World) {
 function worstOutside(w: World) {
   let worst = 0;
   for (const j of w.jellies) {
-    const c = bellCircle(j);
-    worst = Math.max(worst, c.r - c.x, c.x + c.r - w.width, c.r - c.y, c.y + c.r - w.height);
+    const box = capsuleBounds(bellCapsule(j));
+    worst = Math.max(worst, -box.left, box.right - w.width, -box.top, box.bottom - w.height);
   }
   return worst;
+}
+
+/** The share of jelly-time spent pressed against an edge (within 2 px of it). */
+function timeOnEdges(w: World, seconds: number) {
+  let touching = 0;
+  let total = 0;
+  for (let i = 0; i < seconds / STEP; i++) {
+    w.step();
+    for (const j of w.jellies) {
+      const box = capsuleBounds(bellCapsule(j));
+      const near = Math.min(box.left, w.width - box.right, box.top, w.height - box.bottom);
+      if (near < 2) touching++;
+      total++;
+    }
+  }
+  return touching / total;
+}
+
+/** How the jellies turn over a stretch of swimming, with no clicks. */
+function turning(w: World, seconds: number) {
+  const prev = w.jellies.map((j) => ({ theta: j.theta, rate: 0, x: j.x, y: j.y }));
+  let total = 0;
+  let flips = 0;
+  let fast = 0;
+  let pivoting = 0;
+  let n = 0;
+  for (let i = 0; i < seconds / STEP; i++) {
+    w.step();
+    w.jellies.forEach((j, k) => {
+      const p = prev[k];
+      const rate = Math.atan2(Math.sin(j.theta - p.theta), Math.cos(j.theta - p.theta)) / STEP;
+      const speed = Math.hypot(j.x - p.x, j.y - p.y) / STEP / j.R;
+      total += Math.abs(rate) * STEP;
+      if (Math.sign(rate) !== Math.sign(p.rate) && Math.abs(rate) > 0.05 && Math.abs(p.rate) > 0.05) flips++;
+      if (Math.abs(rate) > 1) fast++;
+      if (Math.abs(rate) > 0.3 && speed < 0.12) pivoting++;
+      n++;
+      Object.assign(p, { theta: j.theta, rate, x: j.x, y: j.y });
+    });
+  }
+  const jellySeconds = n * STEP;
+  return {
+    degreesPerSecond: ((total / jellySeconds) * 180) / Math.PI,
+    flipsPerSecond: flips / jellySeconds,
+    fastShare: fast / n,
+    pivotShare: pivoting / n,
+  };
 }
 
 describe("World", () => {
@@ -66,6 +112,42 @@ describe("World", () => {
     }
   });
 
+  it("lets two bells meeting head-on touch dome to dome", () => {
+    const A = makeJelly(rng(1), { z: 1, R: 100, x: 0, y: 500, hue: 0 });
+    const B = makeJelly(rng(2), { z: 1, R: 100, x: 0, y: 500, hue: 0 });
+    A.theta = Math.PI / 2; // pointing right
+    B.theta = -Math.PI / 2; // pointing left
+    for (const c of [0, 1]) {
+      A.c = B.c = c;
+      const hA = bellFrame(A).h;
+      const hB = bellFrame(B).h;
+      // Dome tips 10 px apart.
+      A.x = 400;
+      B.x = A.x + hA + hB + 10;
+      expect(capsuleGap(bellCapsule(A), bellCapsule(B)).gap).toBeCloseTo(10, 6);
+    }
+  });
+
+  it("doesn't spend long pressed against the edges", () => {
+    for (const seed of [1, 7, 42]) {
+      for (const [width, height] of [[1280, 800], [390, 844]]) {
+        expect(timeOnEdges(world(seed, width, height), 90)).toBeLessThan(0.08);
+      }
+    }
+  });
+
+  it("steers in smooth, swimming arcs: no twitching, snapping round, or spinning on the spot", () => {
+    for (const seed of [1, 42]) {
+      for (const [width, height] of [[1280, 800], [390, 844]]) {
+        const t = turning(world(seed, width, height), 60);
+        expect(t.flipsPerSecond).toBeLessThan(0.1);
+        expect(t.degreesPerSecond).toBeLessThan(22);
+        expect(t.fastShare).toBeLessThan(0.02);
+        expect(t.pivotShare).toBeLessThan(0.06);
+      }
+    }
+  });
+
   it("sends a ring that reaches every jelly once, moving each colour on one step, then fades out", () => {
     const w = world(7);
     for (let i = 0; i < 30; i++) w.step();
@@ -85,7 +167,7 @@ describe("World", () => {
     };
     const a = make();
     const b = make();
-    const c = bellCircle(a.jellies[0]);
+    const c = bellCapsule(a.jellies[0]);
     a.ripple(c.x - 300, c.y);
     while (a.rings.length && !a.rings[0].hit.size) {
       a.step();

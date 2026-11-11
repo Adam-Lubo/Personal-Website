@@ -2,8 +2,20 @@
 // specks of marine snow. Pure: no DOM. Units are CSS px and seconds; y points down.
 
 import { COLOUR_STEP, LOOP_SECONDS } from "./colour";
-import { beat, bellCircle, bellFrame, layStrands, makeJelly, stepStrand, turnToward, type Jelly } from "./jelly";
-import { angleDiff, clamp, TAU } from "./maths";
+import {
+  beat,
+  bellCapsule,
+  bellFrame,
+  capsuleBounds,
+  capsuleDistance,
+  capsuleGap,
+  layStrands,
+  makeJelly,
+  stepStrand,
+  turnToward,
+  type Jelly,
+} from "./jelly";
+import { angleDiff, clamp, smoothstep, TAU } from "./maths";
 
 /** The simulation's fixed step, s. */
 export const STEP = 1 / 60;
@@ -15,8 +27,18 @@ export const MAX_RINGS = 4;
 export const PHONE_WIDTH = 640;
 /** How much closing speed comes back as a bounce. */
 const RESTITUTION = 0.55;
-/** Most a jelly turns toward where it wants to go, rad/s (bumps and rings add spin on top). */
-const TURN_RATE = 0.55;
+/** Most a jelly steers round in open water, rad/s (bumps and rings add spin on top). */
+const TURN_RATE = 0.6;
+/** Extra steering, rad/s, while it's heading for an edge it will soon reach. */
+const EDGE_TURN_RATE = 0.5;
+/** How hard steering follows the heading it wants, rad/s per rad, so turns slow as they finish. */
+const TURN_GAIN = 1.5;
+/** The fastest steering ever turns a jelly, rad/s, even mid-squeeze. */
+const MAX_TURN = 1.1;
+/** How long steering takes to ease in or out, s: turns have some momentum instead of snapping. */
+const TURN_EASE = 0.35;
+/** How far ahead, s, a jelly judges where its drift will carry it relative to the edges. */
+const LOOK_AHEAD = 1.5;
 const SNOW = 70;
 
 export const jellyCount = (width: number) => (width < PHONE_WIDTH ? 5 : 7);
@@ -131,11 +153,13 @@ export class World {
       j.phase += dt / j.period;
       j.c = beat(j.phase);
       const b = bellFrame(j);
-      // Each squeeze pushes the jelly the way its bell points; drag slows it, and it sinks a little.
+      // Each squeeze pushes the jelly the way its bell points (gently while it's facing an edge, so it
+      // doesn't keep ramming it); drag slows it, and it sinks a little.
       const squeeze = j.c - before;
       if (squeeze > 0) {
-        j.vx += b.fx * squeeze * 1.6 * j.R;
-        j.vy += b.fy * squeeze * 1.6 * j.R;
+        const thrust = squeeze * 1.6 * j.R * (1 - 0.6 * j.brake);
+        j.vx += b.fx * thrust;
+        j.vy += b.fy * thrust;
       }
       const drag = Math.exp(-1.3 * dt);
       j.vx *= drag;
@@ -169,27 +193,29 @@ export class World {
       const z = jellyDepth(i, n);
       const R = jellyRadius(this.width, this.height, z);
       const j = makeJelly(this.rand, { z, R, x: 0, y: 0, hue: i / n });
-      // Somewhere free, so no two bells start on top of each other: of 80 spots for the bell's circle
-      // (leaving room below for the arms), keep the one with the most clearance from the others.
+      // Somewhere free, so no two bells start on top of each other: of 80 spots for the bell (leaving
+      // room below for the arms), keep the one with the most clearance from the others.
       const b = bellFrame(j);
-      const r = bellCircle(j, b).r;
-      const placed = this.jellies.map((o) => bellCircle(o));
-      let cx = this.width / 2;
-      let cy = this.height / 2;
+      const mid = (b.h - b.e) / 2;
+      const placed = this.jellies.map((o) => bellCapsule(o));
+      let bx = this.width / 2;
+      let by = this.height / 2;
       let best = -Infinity;
       for (let tries = 0; tries < 80; tries++) {
-        const x = r + this.rand() * Math.max(1, this.width - 2 * r);
-        const y = r + this.rand() * Math.max(1, this.height - 2 * r - R);
-        const clearance = Math.min(Infinity, ...placed.map((o) => Math.hypot(o.x - x, o.y - y) - o.r - r));
+        // The capsule fits within R of its middle whatever the heading.
+        j.x = R + this.rand() * Math.max(1, this.width - 2 * R) - b.fx * mid;
+        j.y = R + this.rand() * Math.max(1, this.height - 3 * R) - b.fy * mid;
+        const cap = bellCapsule(j, b);
+        const clearance = Math.min(Infinity, ...placed.map((o) => capsuleGap(o, cap).gap));
         if (clearance > best) {
           best = clearance;
-          cx = x;
-          cy = y;
+          bx = j.x;
+          by = j.y;
         }
-        if (best > 0.1 * r) break;
+        if (best > 0.1 * R) break;
       }
-      j.x = cx - b.fx * b.h * 0.45;
-      j.y = cy - b.fy * b.h * 0.45;
+      j.x = bx;
+      j.y = by;
       layStrands(j);
       this.jellies.push(j);
     }
@@ -206,44 +232,79 @@ export class World {
   }
 
   /**
-   * Each jelly follows a slowly wandering heading of its own (leaning upward), turns away from the
-   * edges and from neighbours, and turns slowly, so it still bumps into things.
+   * Each jelly follows a slowly wandering heading of its own (leaning upward) and bends away from the
+   * edges and from neighbours. Steering eases in and out and is strongest during the squeeze, so turns
+   * are swept arcs driven by the beat rather than pivots. Edges are judged by where the jelly's drift
+   * will carry it, so it starts arcing away early; heading for one makes it steer a little harder and
+   * pulse a little softer, so it glances off walls and corners rather than ramming them.
+   *
+   * Where it wants to go depends only on where it is and how it's drifting, never on its own heading,
+   * so turning never feeds back into the target and the heading can't twitch.
    */
   private steer(j: Jelly, t: number): void {
     const b = bellFrame(j);
-    const { x: cx, y: cy } = bellCircle(j, b);
+    const cap = bellCapsule(j, b);
+    const box = capsuleBounds(cap);
     const angle = j.wander + 1.6 * Math.sin(0.07 * t + j.seed) + 1.2 * Math.sin(0.031 * t + 0.5 * j.seed);
+    const m = 1.1 * j.R;
     let dx = Math.sin(angle);
-    let dy = -Math.cos(angle) - 0.6;
+    // The upward lean fades near the top, so it doesn't pin a jelly against the ceiling.
+    let dy = -Math.cos(angle) - 0.6 * smoothstep(0.5 * m, 2.5 * m, box.top);
 
-    const m = 1.4 * j.R;
-    const mb = 2 * j.R;
-    if (cx < m) dx += 2.5 * (1 - cx / m);
-    else if (cx > this.width - m) dx -= 2.5 * (1 - (this.width - cx) / m);
-    if (cy < m) dy += 2.5 * (1 - cy / m);
-    else if (cy > this.height - mb) dy -= 2.5 * (1 - (this.height - cy) / mb);
+    let urgency = 0;
+    const edge = (gap: number, nx: number, ny: number, margin: number) => {
+      // Where the drift toward this edge will have carried it in a moment.
+      const closing = Math.max(0, -(j.vx * nx + j.vy * ny));
+      const ahead = gap - closing * LOOK_AHEAD;
+      if (ahead < margin) {
+        const k = Math.min(1.5, 1 - ahead / margin);
+        dx += nx * 3 * k * k;
+        dy += ny * 3 * k * k;
+      }
+      // Only how hard it steers and pulses depends on its heading, never which way it wants to go.
+      const facing = Math.max(0, -(b.fx * nx + b.fy * ny));
+      urgency = Math.max(urgency, facing * clamp(1 - ahead / (1.8 * margin), 0, 1));
+    };
+    edge(box.left, 1, 0, m);
+    edge(this.width - box.right, -1, 0, m);
+    edge(box.top, 0, 1, m);
+    edge(this.height - box.bottom, 0, -1, 1.4 * m); // leave room for the arms below
 
     for (const o of this.jellies) {
       if (o === j) continue;
-      const oc = bellCircle(o);
-      const ex = cx - oc.x;
-      const ey = cy - oc.y;
-      const d = Math.hypot(ex, ey) || 1;
-      const reach = 1.6 * (j.R + o.R);
-      if (d < reach) {
-        const k = 1.2 * (1 - d / reach);
+      const oc = bellCapsule(o);
+      const reach = 0.5 * (j.R + o.R);
+      const { gap } = capsuleGap(cap, oc);
+      if (gap < reach) {
+        // Away from the other's middle: a direction that doesn't swing as either of them turns.
+        const ex = cap.x - oc.x;
+        const ey = cap.y - oc.y;
+        const d = Math.hypot(ex, ey) || 1;
+        const k = 0.9 * (1 - Math.max(0, gap) / reach) ** 2;
         dx += (ex / d) * k;
         dy += (ey / d) * k;
       }
     }
 
-    const turn = TURN_RATE * STEP;
-    j.theta += clamp(angleDiff(Math.atan2(dx, -dy), j.theta), -turn, turn) + j.spin * STEP;
+    j.brake += (urgency - j.brake) * (1 - Math.exp(-4 * STEP));
+
+    let diff = angleDiff(Math.atan2(dx, -dy), j.theta);
+    // A target almost straight behind could be reached either way round: keep turning the way it is.
+    if (Math.abs(diff) > 2.6 && Math.abs(j.turn) > 0.05 && Math.sign(diff) !== Math.sign(j.turn)) {
+      diff = Math.sign(j.turn) * (TAU - Math.abs(diff));
+    }
+    // Jellies steer by squeezing harder on one side, so most of the turning happens in the squeeze.
+    const p = j.phase - Math.floor(j.phase);
+    const stroke = p < 0.35 ? Math.sin((Math.PI * p) / 0.35) : 0;
+    const most = TURN_RATE + EDGE_TURN_RATE * urgency;
+    const want = clamp(clamp(TURN_GAIN * diff, -most, most) * (0.35 + 1.3 * stroke), -MAX_TURN, MAX_TURN);
+    j.turn += (want - j.turn) * (1 - Math.exp(-STEP / TURN_EASE));
+    j.theta += (j.turn + j.spin) * STEP;
     j.spin *= Math.exp(-2.5 * STEP);
   }
 
   /**
-   * Soft bounces. Overlapping bells are eased apart (half the overlap each step, the lighter one moving
+   * Soft bounces. Overlapping bells (as capsules) are eased apart (half the overlap each step, the lighter one moving
    * more) and lose their closing speed, part of which comes back the other way; then walls push any
    * bell fully back on screen. A bump tips a bell away and makes it flare.
    */
@@ -255,18 +316,11 @@ export class World {
         const B = js[k];
         const bA = bellFrame(A);
         const bB = bellFrame(B);
-        const cA = bellCircle(A, bA);
-        const cB = bellCircle(B, bB);
-        const min = cA.r + cB.r;
-        let nx = cB.x - cA.x;
-        let ny = cB.y - cA.y;
-        const d = Math.hypot(nx, ny) || 1e-6;
-        if (d >= min) continue;
-        nx /= d;
-        ny /= d;
+        const { gap, nx, ny } = capsuleGap(bellCapsule(A, bA), bellCapsule(B, bB));
+        if (gap >= 0) continue;
         const mA = A.R * A.R;
         const mB = B.R * B.R;
-        const push = (min - d) * 0.5;
+        const push = -gap * 0.5;
         A.x -= (nx * push * mB) / (mA + mB);
         A.y -= (ny * push * mB) / (mA + mB);
         B.x += (nx * push * mA) / (mA + mB);
@@ -288,7 +342,7 @@ export class World {
     }
     for (const j of js) {
       const b = bellFrame(j);
-      const c = bellCircle(j, b);
+      const box = capsuleBounds(bellCapsule(j, b));
       const wall = (nx: number, ny: number, depth: number) => {
         j.x += nx * depth;
         j.y += ny * depth;
@@ -300,10 +354,10 @@ export class World {
         }
         j.spin += 0.08 * turnToward(b, nx, ny);
       };
-      if (c.x - c.r < 0) wall(1, 0, c.r - c.x);
-      else if (c.x + c.r > this.width) wall(-1, 0, c.x + c.r - this.width);
-      if (c.y - c.r < 0) wall(0, 1, c.r - c.y);
-      else if (c.y + c.r > this.height) wall(0, -1, c.y + c.r - this.height);
+      if (box.left < 0) wall(1, 0, -box.left);
+      else if (box.right > this.width) wall(-1, 0, box.right - this.width);
+      if (box.top < 0) wall(0, 1, -box.top);
+      else if (box.bottom > this.height) wall(0, -1, box.bottom - this.height);
     }
   }
 
@@ -319,11 +373,11 @@ export class World {
       for (const j of this.jellies) {
         if (ring.hit.has(j)) continue;
         const b = bellFrame(j);
-        const c = bellCircle(j, b);
+        const c = bellCapsule(j, b);
+        if (capsuleDistance(c, ring.x, ring.y) > r) continue;
         const ex = c.x - ring.x;
         const ey = c.y - ring.y;
         const d = Math.hypot(ex, ey) || 1;
-        if (d - c.r > r) continue;
         ring.hit.add(j);
         const near = 1 - clamp(d / reach, 0, 1);
         const nx = ex / d;

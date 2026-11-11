@@ -1,7 +1,7 @@
 // One moon jelly seen side-on: its beat, its bell, and the oral arms and fringe tentacles that trail
 // behind it. Pure: no DOM. Units are CSS px and seconds; y points down.
 
-import { smoothstep, TAU } from "./maths";
+import { clamp, closestOnSegments, smoothstep, TAU } from "./maths";
 
 export type StrandKind = "arm" | "tentacle";
 
@@ -41,6 +41,8 @@ export interface Jelly {
   vy: number;
   /** Heading in radians: 0 swims straight up, positive turns clockwise. */
   theta: number;
+  /** How fast it's steering round, rad/s; eases toward where it wants to go rather than snapping. */
+  turn: number;
   /** Extra turning from bumps and rings, rad/s. */
   spin: number;
   /** Where it is in its beat; whole numbers are the start of a beat. */
@@ -53,6 +55,8 @@ export interface Jelly {
   flare: number;
   /** A bright flash from a click ring, 0 up to about 1.2. */
   flash: number;
+  /** How much it holds back its beat while facing a nearby edge, 0–1. */
+  brake: number;
   /** Its offset on the colour loop, and where that offset is easing to. */
   hue: number;
   hueTarget: number;
@@ -94,9 +98,64 @@ export function bodyPoint(j: Jelly, b: BellFrame, a: number, f: number): [number
   return [j.x + b.sx * a + b.fx * f, j.y + b.sy * a + b.fy * f];
 }
 
-/** Bells collide as circles: centred a little up into the dome, a touch smaller than the bell. */
-export function bellCircle(j: Jelly, b: BellFrame = bellFrame(j)): { x: number; y: number; r: number } {
-  return { x: j.x + b.fx * b.h * 0.45, y: j.y + b.fy * b.h * 0.45, r: j.R * 0.95 };
+/** A bell's collision shape: a stadium (a segment swept by radius r) lying across the bell. */
+export interface Capsule {
+  /** The segment's ends and middle, px. */
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+  x: number;
+  y: number;
+  r: number;
+}
+
+/**
+ * Bells collide as stadiums that hug the drawn body: from the rim's underside (−e) to the top of the
+ * dome (h) and the bell's full width, so two jellies meeting head-on touch dome to dome.
+ */
+export function bellCapsule(j: Jelly, b: BellFrame = bellFrame(j)): Capsule {
+  const r = (b.h + b.e) / 2;
+  const mid = (b.h - b.e) / 2;
+  const half = Math.max(0, b.w - r);
+  const x = j.x + b.fx * mid;
+  const y = j.y + b.fy * mid;
+  return { ax: x - b.sx * half, ay: y - b.sy * half, bx: x + b.sx * half, by: y + b.sy * half, x, y, r };
+}
+
+/** The space between two capsules (negative when they overlap) and the unit normal from A toward B. */
+export function capsuleGap(A: Capsule, B: Capsule): { gap: number; nx: number; ny: number } {
+  const { s, t } = closestOnSegments(A.ax, A.ay, A.bx, A.by, B.ax, B.ay, B.bx, B.by);
+  let nx = B.ax + (B.bx - B.ax) * t - (A.ax + (A.bx - A.ax) * s);
+  let ny = B.ay + (B.by - B.ay) * t - (A.ay + (A.by - A.ay) * s);
+  let d = Math.hypot(nx, ny);
+  if (d < 1e-6) {
+    // The segments cross: part along the line between the middles instead.
+    nx = B.x - A.x;
+    ny = B.y - A.y;
+    d = Math.hypot(nx, ny) || 1e-6;
+    return { gap: -(A.r + B.r), nx: nx / d, ny: ny / d };
+  }
+  return { gap: d - A.r - B.r, nx: nx / d, ny: ny / d };
+}
+
+/** Distance from a point to a capsule's surface (negative inside). */
+export function capsuleDistance(c: Capsule, px: number, py: number): number {
+  const dx = c.bx - c.ax;
+  const dy = c.by - c.ay;
+  const len2 = dx * dx + dy * dy;
+  const u = len2 > 1e-9 ? clamp(((px - c.ax) * dx + (py - c.ay) * dy) / len2, 0, 1) : 0;
+  return Math.hypot(px - (c.ax + dx * u), py - (c.ay + dy * u)) - c.r;
+}
+
+/** The capsule's bounding box. */
+export function capsuleBounds(c: Capsule) {
+  return {
+    left: Math.min(c.ax, c.bx) - c.r,
+    right: Math.max(c.ax, c.bx) + c.r,
+    top: Math.min(c.ay, c.by) - c.r,
+    bottom: Math.max(c.ay, c.by) + c.r,
+  };
 }
 
 /** How much turning clockwise brings the heading toward direction (nx, ny): the 2D cross product. */
@@ -213,12 +272,14 @@ export function makeJelly(rand: () => number, spec: JellySpec): Jelly {
     vx: 0,
     vy: 0,
     theta: (rand() - 0.5) * 2.4,
+    turn: 0,
     spin: 0,
     phase: rand(),
     period: 2.4 + rand() * 1.4,
     c: 0,
     flare: 0,
     flash: 0,
+    brake: 0,
     hue: spec.hue,
     hueTarget: spec.hue,
     seed: Math.floor(rand() * 1e6),

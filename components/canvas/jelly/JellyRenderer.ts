@@ -23,8 +23,8 @@ const TENTACLE = 2;
  */
 const plankGlyph = (v: number) => (v < 0.15 ? ":" : v < 0.4 ? "+" : "*");
 const PLANKTON_TILE = 0.5;
-/** The plankton's colour tables, per theme, built once. */
-const PLANKTON_RAMP: Record<Theme, string[]> = { dark: rampTable(BIOLUME), light: rampTable(inkRamp(BIOLUME)) };
+/** The plankton's colour table, built once. */
+const PLANKTON_RAMP = rampTable(BIOLUME);
 
 /** A page element the jellies fade under, in canvas (= viewport) CSS px. */
 export interface DimBox {
@@ -76,7 +76,8 @@ const line = (d: number, width: number) => Math.exp(-((d / width) ** 2));
 /**
  * Draws the jellies' world onto a 2D canvas as glow tiles on a character grid: first each jelly is
  * stamped into per-cell buffers, then every lit cell is drawn as a tinted tile with a glyph etched in
- * (over the snow and glowing plankton), and in dark theme a cheap bloom is added on top. Light theme draws the same tiles as ink on paper.
+ * (over the snow and, in dark theme, glowing plankton), and in dark theme a cheap bloom is added on top.
+ * Light theme draws the same tiles as ink on paper, without the plankton: glow has no place on paper.
  */
 export class JellyRenderer {
   /** Page text the jellies fade under; the owner re-measures it. */
@@ -197,7 +198,7 @@ export class JellyRenderer {
       const y = snap(s.y, CELL_H);
       glyph(".", x, y, s.alpha * this.dimAt(x, y), pick(base, 0.35));
     }
-    this.drawPlankton(world, PLANKTON_RAMP[theme]);
+    if (dark) this.drawPlankton(world, PLANKTON_RAMP);
 
     for (let r = 0; r < this.rows; r++) {
       for (let c = 0; c < this.cols; c++) {

@@ -2,19 +2,15 @@ import { describe, expect, it } from "vitest";
 import { resolveTheme, STORAGE_KEY, themeBootScript } from "./theme";
 
 describe("resolveTheme", () => {
-  it("lets a saved choice beat the system preference", () => {
-    expect(resolveTheme("dark", true)).toBe("dark");
-    expect(resolveTheme("light", false)).toBe("light");
-  });
-
-  it("follows a light system preference when nothing is saved", () => {
-    expect(resolveTheme(null, true)).toBe("light");
+  it("keeps a saved choice", () => {
+    expect(resolveTheme("dark")).toBe("dark");
+    expect(resolveTheme("light")).toBe("light");
   });
 
   it("defaults to dark, ignoring junk in storage", () => {
-    expect(resolveTheme(null, false)).toBe("dark");
-    expect(resolveTheme(undefined, false)).toBe("dark");
-    expect(resolveTheme("sepia", false)).toBe("dark");
+    expect(resolveTheme(null)).toBe("dark");
+    expect(resolveTheme(undefined)).toBe("dark");
+    expect(resolveTheme("sepia")).toBe("dark");
   });
 });
 
@@ -33,9 +29,9 @@ describe("themeBootScript", () => {
     return dataset.theme;
   }
 
-  it("applies the same rules as resolveTheme", () => {
+  it("applies the same rules as resolveTheme, ignoring a light system preference", () => {
     expect(boot()).toBe("dark");
-    expect(boot({ prefersLight: true })).toBe("light");
+    expect(boot({ prefersLight: true })).toBe("dark");
     expect(boot({ stored: "dark", prefersLight: true })).toBe("dark");
     expect(boot({ stored: "light" })).toBe("light");
     expect(boot({ stored: "sepia" })).toBe("dark");

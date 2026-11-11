@@ -1,5 +1,5 @@
 // Dark/light theme. Pure: no React.
-// Dark by default; a light system preference wins on first visit; a saved choice always wins.
+// Always dark by default, whatever the system or time of day; only a saved choice from the toggle wins.
 
 export type Theme = "dark" | "light";
 
@@ -15,14 +15,12 @@ export function isTheme(value: unknown): value is Theme {
   return value === "dark" || value === "light";
 }
 
-export function resolveTheme(stored: string | null | undefined, prefersLight: boolean): Theme {
-  if (isTheme(stored)) return stored;
-  return prefersLight ? "light" : "dark";
+export function resolveTheme(stored: string | null | undefined): Theme {
+  return isTheme(stored) ? stored : "dark";
 }
 
 /** Inline <head> script that sets data-theme on <html> before first paint, so the page never flashes. */
 export function themeBootScript(): string {
   return `(function(){var t="dark";try{var s=localStorage.getItem(${JSON.stringify(STORAGE_KEY)});
-if(s==="dark"||s==="light")t=s;else if(window.matchMedia("(prefers-color-scheme: light)").matches)t="light";
-}catch(e){}document.documentElement.dataset.theme=t;})();`;
+if(s==="dark"||s==="light")t=s;}catch(e){}document.documentElement.dataset.theme=t;})();`;
 }

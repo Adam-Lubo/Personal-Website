@@ -3,6 +3,7 @@ import { IBM_Plex_Mono } from "next/font/google";
 import { AsciiCanvas } from "@/components/canvas/AsciiCanvas";
 import { Nav } from "@/components/nav/Nav";
 import { Credits } from "@/components/site/Credits";
+import { Hint } from "@/components/site/Hint";
 import { themeBootScript } from "@/lib/theme";
 import "./globals.css";
 
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <AsciiCanvas />
         <Nav />
         <main id="content">{children}</main>
+        <Hint />
         <Credits />
       </body>
     </html>

@@ -1,11 +1,13 @@
-// The jellies' world: who's swimming where, the click rings spreading through the water, and the
-// specks of marine snow. Pure: no DOM. Units are CSS px and seconds; y points down.
+// The jellies' world: who's swimming where, the click rings spreading through the water, the specks
+// of marine snow, and the plankton that glows where the water is stirred. Pure: no DOM. Units are CSS
+// px and seconds; y points down.
 
 import { COLOUR_STEP, LOOP_SECONDS } from "./colour";
 import {
   beat,
   bellCapsule,
   bellFrame,
+  bodyPoint,
   capsuleBounds,
   capsuleDistance,
   capsuleGap,
@@ -15,7 +17,8 @@ import {
   turnToward,
   type Jelly,
 } from "./jelly";
-import { angleDiff, clamp, smoothstep, TAU } from "./maths";
+import { angleDiff, clamp, closestOnSegments, smoothstep, TAU } from "./maths";
+import { Plankton } from "./plankton";
 
 /** The simulation's fixed step, s. */
 export const STEP = 1 / 60;
@@ -40,6 +43,13 @@ const TURN_EASE = 0.35;
 /** How far ahead, s, a jelly judges where its drift will carry it relative to the edges. */
 const LOOK_AHEAD = 1.5;
 const SNOW = 70;
+/** How bright a ring's leading edge lights the plankton when it sets out (dimming as it spreads). */
+const RING_GLOW = 0.9;
+/** Where in its beat, near the end of the squeeze, a jelly sheds sparks off its rim. */
+const SPARK_AT = 0.18;
+/** How bright those sparks are, and a bump's: a fraction of a ring's glow, so space stays the big moment. */
+const PULSE_GLOW = 0.2;
+const BUMP_GLOW = 0.35;
 
 export const jellyCount = (width: number) => (width < PHONE_WIDTH ? 5 : 7);
 export const jellyDepth = (i: number, n: number) => (n > 1 ? 0.3 + (0.7 * i) / (n - 1) : 1);
@@ -68,6 +78,7 @@ export class World {
   jellies: Jelly[] = [];
   rings: Ring[] = [];
   snow: Speck[] = [];
+  plankton: Plankton;
   width = 0;
   height = 0;
   /** Simulated seconds. */
@@ -76,7 +87,9 @@ export class World {
   loop = 0;
   private backlog = 0;
 
-  constructor(private readonly rand: () => number) {}
+  constructor(private readonly rand: () => number) {
+    this.plankton = new Plankton(rand);
+  }
 
   /** How fast rings spread (px/s) and how far they go before fading out. */
   get ringSpeed(): number {
@@ -98,8 +111,10 @@ export class World {
       this.height = height;
       this.spawn();
       if (first) this.spawnSnow();
+      this.plankton.resize(width, height);
       return;
     }
+    this.plankton.resize(width, height);
     const sx = width / this.width;
     const sy = height / this.height;
     this.width = width;
@@ -148,9 +163,13 @@ export class World {
     const hueEase = 1 - Math.exp(-dt / 0.8);
 
     this.spreadRings();
+    this.lightRings();
     for (const j of this.jellies) {
       const before = j.c;
+      const was = j.phase - Math.floor(j.phase);
       j.phase += dt / j.period;
+      const now = j.phase - Math.floor(j.phase);
+      if (was < SPARK_AT && now >= SPARK_AT) this.sparkRim(j);
       j.c = beat(j.phase);
       const b = bellFrame(j);
       // Each squeeze pushes the jelly the way its bell points (gently while it's facing an edge, so it
@@ -183,6 +202,34 @@ export class World {
         s.y = this.height + 10;
         s.x = this.rand() * this.width;
       }
+    }
+    this.plankton.step(dt);
+  }
+
+  /**
+   * A ring's leading edge lights the plankton it sweeps past, brightest near the click. The band is
+   * wider than a step's travel so no speck is skipped.
+   */
+  private lightRings(): void {
+    const reach = this.ringReach;
+    const band = Math.max(16, 2 * this.ringSpeed * STEP);
+    for (const ring of this.rings) {
+      const r = this.ringRadius(ring);
+      this.plankton.lightRing(ring.x, ring.y, r, band, RING_GLOW * Math.sqrt(clamp(1 - r / reach, 0, 1)));
+    }
+  }
+
+  /**
+   * At the end of each squeeze, water rolls off the rim in a ring-shaped swirl; side-on that's the two
+   * rim tips. A few specks there light faintly and are carried back into the wake.
+   */
+  private sparkRim(j: Jelly): void {
+    const b = bellFrame(j);
+    for (let side = -1; side <= 1; side += 2) {
+      const [x, y] = bodyPoint(j, b, side * b.w, -0.1 * j.R);
+      const pushX = (-b.fx * 0.5 + side * b.sx * 0.25) * j.R;
+      const pushY = (-b.fy * 0.5 + side * b.sy * 0.25) * j.R;
+      this.plankton.disturb(x, y, 0.3 * j.R, PULSE_GLOW * j.brightness, 0.5, pushX, pushY);
     }
   }
 
@@ -316,7 +363,9 @@ export class World {
         const B = js[k];
         const bA = bellFrame(A);
         const bB = bellFrame(B);
-        const { gap, nx, ny } = capsuleGap(bellCapsule(A, bA), bellCapsule(B, bB));
+        const cA = bellCapsule(A, bA);
+        const cB = bellCapsule(B, bB);
+        const { gap, nx, ny } = capsuleGap(cA, cB);
         if (gap >= 0) continue;
         const mA = A.R * A.R;
         const mB = B.R * B.R;
@@ -333,6 +382,13 @@ export class World {
           B.vx += (nx * impulse) / mB;
           B.vy += (ny * impulse) / mB;
           const flare = clamp(-closing / Math.min(A.R, B.R), 0.25, 1);
+          // A real, fresh bump (not two bells still pressing together) stirs the water where they touch.
+          if (-closing / Math.min(A.R, B.R) > 0.25 && flare > Math.max(A.flare, B.flare)) {
+            const { s } = closestOnSegments(cA.ax, cA.ay, cA.bx, cA.by, cB.ax, cB.ay, cB.bx, cB.by);
+            const x = cA.ax + (cA.bx - cA.ax) * s + nx * (cA.r + gap / 2);
+            const y = cA.ay + (cA.by - cA.ay) * s + ny * (cA.r + gap / 2);
+            this.plankton.disturb(x, y, 0.35 * Math.min(A.R, B.R), BUMP_GLOW * flare, 0.6);
+          }
           A.flare = Math.max(A.flare, flare);
           B.flare = Math.max(B.flare, flare);
         }
@@ -342,7 +398,8 @@ export class World {
     }
     for (const j of js) {
       const b = bellFrame(j);
-      const box = capsuleBounds(bellCapsule(j, b));
+      const cap = bellCapsule(j, b);
+      const box = capsuleBounds(cap);
       const wall = (nx: number, ny: number, depth: number) => {
         j.x += nx * depth;
         j.y += ny * depth;
@@ -350,7 +407,14 @@ export class World {
         if (v < 0) {
           j.vx -= (1 + RESTITUTION) * v * nx;
           j.vy -= (1 + RESTITUTION) * v * ny;
-          j.flare = Math.max(j.flare, clamp(-v / j.R, 0.2, 0.6));
+          const flare = clamp(-v / j.R, 0.2, 0.6);
+          if (-v / j.R > 0.2 && flare > j.flare) {
+            // Where it touched the wall (a real knock, not resting against it).
+            const x = nx > 0 ? 0 : nx < 0 ? this.width : cap.x;
+            const y = ny > 0 ? 0 : ny < 0 ? this.height : cap.y;
+            this.plankton.disturb(x, y, 0.35 * j.R, BUMP_GLOW * flare, 0.6);
+          }
+          j.flare = Math.max(j.flare, flare);
         }
         j.spin += 0.08 * turnToward(b, nx, ny);
       };

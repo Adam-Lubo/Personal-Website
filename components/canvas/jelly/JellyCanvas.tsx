@@ -29,7 +29,7 @@ function measureDimBoxes(): DimBox[] {
 /**
  * The home page's moon jellies, on one full-window 2D canvas behind the page. It runs the simulation
  * (lib/jelly) and draws it (JellyRenderer); a click or space on the bare page sends a ring through
- * the water. It stops drawing while the inner pages' grid paper covers it, and with reduced motion
+ * the water, lighting the plankton as it goes. It stops drawing while the inner pages' grid paper covers it, and with reduced motion
  * draws one still frame.
  */
 export default function JellyCanvas({ onReady, onUnavailable }: { onReady: () => void; onUnavailable: () => void }) {
@@ -118,6 +118,8 @@ export default function JellyCanvas({ onReady, onUnavailable }: { onReady: () =>
 
     if (reduced) {
       for (let i = 0; i < SETTLE_SECONDS / STEP; i++) world.step();
+      // No flickering plankton frozen into the still frame.
+      world.plankton.reset();
       draw();
     } else if (!useSite.getState().backdropCovered) {
       start();

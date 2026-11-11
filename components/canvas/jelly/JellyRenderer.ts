@@ -1,4 +1,4 @@
-import { inkRamp, paletteAt, type Ramp } from "@/lib/jelly/colour";
+import { BIOLUME, inkRamp, paletteAt, type Ramp } from "@/lib/jelly/colour";
 import { bellFrame, type BellFrame, type Jelly } from "@/lib/jelly/jelly";
 import { clamp, hash3, smoothstep, TAU } from "@/lib/jelly/maths";
 import type { World } from "@/lib/jelly/world";
@@ -16,6 +16,15 @@ const DIM: Record<Theme, number> = { dark: 0.3, light: 0.2 };
 const DIM_EASE = 4 * CELL_W;
 const ARM = 1;
 const TENTACLE = 2;
+/**
+ * Plankton glyph by brightness: `:` below 0.15, `+` below 0.4, `*` above. Even the faintest is a
+ * glyph big enough to see at 9 px (a middle dot is two pixels). Above PLANKTON_TILE a cell also gets a
+ * glow tile.
+ */
+const plankGlyph = (v: number) => (v < 0.15 ? ":" : v < 0.4 ? "+" : "*");
+const PLANKTON_TILE = 0.5;
+/** The plankton's colour tables, per theme, built once. */
+const PLANKTON_RAMP: Record<Theme, string[]> = { dark: rampTable(BIOLUME), light: rampTable(inkRamp(BIOLUME)) };
 
 /** A page element the jellies fade under, in canvas (= viewport) CSS px. */
 export interface DimBox {
@@ -66,8 +75,8 @@ const line = (d: number, width: number) => Math.exp(-((d / width) ** 2));
 
 /**
  * Draws the jellies' world onto a 2D canvas as glow tiles on a character grid: first each jelly is
- * stamped into per-cell buffers, then every lit cell is drawn as a tinted tile with a glyph etched in,
- * and in dark theme a cheap bloom is added on top. Light theme draws the same tiles as ink on paper.
+ * stamped into per-cell buffers, then every lit cell is drawn as a tinted tile with a glyph etched in
+ * (over the snow and glowing plankton), and in dark theme a cheap bloom is added on top. Light theme draws the same tiles as ink on paper.
  */
 export class JellyRenderer {
   /** Page text the jellies fade under; the owner re-measures it. */
@@ -94,6 +103,8 @@ export class JellyRenderer {
   private strandDx = new Float32Array(0);
   private strandDy = new Float32Array(0);
   private strandOwner = new Uint8Array(0);
+  // The brightest plankton speck in each cell.
+  private plankton = new Float32Array(0);
 
   private constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -148,6 +159,7 @@ export class JellyRenderer {
     this.strandDx = new Float32Array(n);
     this.strandDy = new Float32Array(n);
     this.strandOwner = new Uint8Array(n);
+    this.plankton = new Float32Array(n);
   }
 
   render(world: World, theme: Theme): void {
@@ -185,6 +197,7 @@ export class JellyRenderer {
       const y = snap(s.y, CELL_H);
       glyph(".", x, y, s.alpha * this.dimAt(x, y), pick(base, 0.35));
     }
+    this.drawPlankton(world, PLANKTON_RAMP[theme]);
 
     for (let r = 0; r < this.rows; r++) {
       for (let c = 0; c < this.cols; c++) {
@@ -245,6 +258,48 @@ export class JellyRenderer {
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.drawImage(this.layer, 0, 0);
     if (dark) this.glow.apply(ctx, this.layer);
+  }
+
+  /**
+   * Glowing plankton, behind the jellies: each cell shows its brightest speck as a glyph that grows
+   * from a dot to a star with brightness, and the brightest cells get a glow tile behind it.
+   */
+  private drawPlankton(world: World, table: string[]): void {
+    const p = world.plankton;
+    const cells = this.plankton;
+    cells.fill(0);
+    let any = false;
+    for (let i = 0; i < p.count; i++) {
+      const v = p.glow[i];
+      if (v < 0.03) continue;
+      const c = Math.floor(p.x[i] / CELL_W);
+      const r = Math.floor(p.y[i] / CELL_H);
+      if (c < 0 || r < 0 || c >= this.cols || r >= this.rows) continue;
+      const k = r * this.cols + c;
+      if (v > cells[k]) cells[k] = v;
+      any = true;
+    }
+    if (!any) return;
+    const g = this.lctx;
+    for (let k = 0; k < cells.length; k++) {
+      const v = Math.min(1, cells[k]);
+      if (v === 0) continue;
+      const c = k % this.cols;
+      const r = (k - c) / this.cols;
+      const x = c * CELL_W;
+      const y = r * CELL_H;
+      const dim = this.dimAt(x + CELL_W / 2, y + CELL_H / 2);
+      if (v > PLANKTON_TILE) {
+        g.globalAlpha = 0.5 * (v - PLANKTON_TILE) * dim;
+        g.fillStyle = pick(table, 0.6 * v);
+        g.fillRect(x + 1, y + 1, CELL_W - 1, CELL_H - 1);
+      }
+      const chr = plankGlyph(v);
+      // Even the faintest specks get a clear cyan, so a twinkle reads; they ease in from nothing.
+      g.globalAlpha = Math.min(1, 0.5 + 0.8 * v) * smoothstep(0.03, 0.08, v) * dim;
+      g.fillStyle = pick(table, 0.45 + 0.55 * v);
+      g.fillText(chr, x + CELL_W / 2, y + CELL_H / 2 + 0.5);
+    }
   }
 
   /** How much of a jelly shows at (x, y): the theme's DIM under page text, easing back to 1 around it. */

@@ -18,6 +18,12 @@ export const COLOURS: readonly { name: string; ramp: Ramp }[] = [
   { name: "lavender", ramp: [[36, 28, 90], [108, 96, 210], [180, 172, 255], [244, 240, 255]] },
 ];
 
+/**
+ * The plankton's glow: one fixed electric cyan, taken from a photo of a glowing shoreline. It stays
+ * off the jellies' loop so the two read apart.
+ */
+export const BIOLUME: Ramp = [[0, 40, 72], [0, 140, 220], [80, 215, 255], [205, 250, 255]];
+
 /** Seconds for one lap of the loop. */
 export const LOOP_SECONDS = 180;
 

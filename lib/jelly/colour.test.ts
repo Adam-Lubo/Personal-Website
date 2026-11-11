@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COLOURS, inkRamp, paletteAt, type Ramp } from "./colour";
+import { COLOURS, inkRamp, loopStep, PALETTE_STEPS, paletteAt, type Ramp } from "./colour";
 
 const flat = (r: Ramp) => r.flat();
 const lightness = (c: number[]) => c[0] + c[1] + c[2];
@@ -42,5 +42,28 @@ describe("inkRamp", () => {
       const ink = inkRamp(ramp).map(lightness);
       for (let i = 1; i < ink.length; i++) expect(ink[i]).toBeLessThan(ink[i - 1]);
     }
+  });
+});
+
+describe("loopStep", () => {
+  it("rounds to the nearest step and wraps around the loop", () => {
+    expect(loopStep(0)).toBe(0);
+    expect(loopStep(1 / PALETTE_STEPS)).toBe(1);
+    expect(loopStep(0.4 / PALETTE_STEPS)).toBe(0);
+    expect(loopStep(1 - 0.4 / PALETTE_STEPS)).toBe(0);
+    expect(loopStep(1.5)).toBe(PALETTE_STEPS / 2);
+    expect(loopStep(-0.25)).toBe((3 * PALETTE_STEPS) / 4);
+  });
+
+  it("is fine enough that no channel moves more than a level per step, in either theme", () => {
+    let worst = 0;
+    for (let i = 0; i < PALETTE_STEPS; i++) {
+      const a = paletteAt(i / PALETTE_STEPS);
+      const b = paletteAt((i + 1) / PALETTE_STEPS);
+      for (const [x, y] of [[a, b], [inkRamp(a), inkRamp(b)]]) {
+        flat(x).forEach((v, k) => (worst = Math.max(worst, Math.abs(v - flat(y)[k]))));
+      }
+    }
+    expect(worst).toBeLessThanOrEqual(1);
   });
 });

@@ -4,6 +4,7 @@
 
 import type { Ramp } from "./jelly/colour";
 import type { Theme } from "./theme";
+import { TILE_H, TILE_W } from "./tiles";
 
 /** A sweep's front spreads out from (x, y) in CSS px, starting at `start` seconds. */
 export interface Sweep {
@@ -22,6 +23,8 @@ export const SWEEP_SPEED = 1.3;
 const HOLD_MIN = 0.2;
 /** …plus up to this much more, varying per cell. */
 const HOLD_EXTRA = 0.4;
+/** The longest any tile glows. */
+export const HOLD_MAX = HOLD_MIN + HOLD_EXTRA;
 
 /**
  * The wave's grey, faint to brightest, per theme. Dark runs from just above the page up to the muted
@@ -66,6 +69,63 @@ export function sweepAge(sweep: Sweep, t: number, x: number, y: number, height: 
 export function sweepLifetime({ x, y }: Pick<Sweep, "x" | "y">, width: number, height: number): number {
   const far = Math.max(Math.hypot(x, y), Math.hypot(width - x, y), Math.hypot(x, height - y), Math.hypot(width - x, height - y));
   return far / (height * SWEEP_SPEED) + HOLD_MIN + HOLD_EXTRA;
+}
+
+/**
+ * How far from a sweep's origin, in CSS px, its tiles can be glowing at time t: a cell is lit only if
+ * its centre is more than `inner` and at most `outer` away, since the front reached it within the
+ * last HOLD_MAX seconds. `inner` may be negative (nothing has stopped glowing yet).
+ */
+export function glowBand(sweep: Sweep, t: number, height: number): { inner: number; outer: number } {
+  const outer = (t - sweep.start) * height * SWEEP_SPEED;
+  return { inner: outer - HOLD_MAX * height * SWEEP_SPEED, outer };
+}
+
+/** A run of cells along one row of the tile grid, columns `from` to `to` inclusive. */
+export interface Span {
+  row: number;
+  from: number;
+  to: number;
+}
+
+/** Slack in CSS px around a band, so rounding can only add a cell at its edges, never drop one. */
+const BAND_SLACK = 1;
+
+/**
+ * The cells of a cols × rows tile grid whose centres lie more than `inner` and at most `outer` from
+ * (x, y), as runs along each row (one or, across the middle of a ring, two per row), so a sweep's
+ * drawing visits only the ring of cells that can be lit instead of the whole screen. Generous by
+ * BAND_SLACK at both edges: it may include a cell just outside, never leaves out one inside.
+ */
+export function bandSpans(x: number, y: number, inner: number, outer: number, cols: number, rows: number): Span[] {
+  const spans: Span[] = [];
+  const out = outer + BAND_SLACK;
+  if (!(out > 0)) return spans;
+  const hole = inner - BAND_SLACK;
+  const r0 = Math.max(0, Math.ceil((y - out) / TILE_H - 0.5));
+  const r1 = Math.min(rows - 1, Math.floor((y + out) / TILE_H - 0.5));
+  for (let row = r0; row <= r1; row++) {
+    const dy = Math.abs((row + 0.5) * TILE_H - y);
+    const reach = Math.sqrt(Math.max(0, out * out - dy * dy));
+    const from = Math.max(0, Math.ceil((x - reach) / TILE_W - 0.5));
+    const to = Math.min(cols - 1, Math.floor((x + reach) / TILE_W - 0.5));
+    if (from > to) continue;
+    if (hole <= dy) {
+      spans.push({ row, from, to });
+      continue;
+    }
+    // This row crosses the hole in the middle of the ring: keep the cells either side of it.
+    const gap = Math.sqrt(hole * hole - dy * dy);
+    const leftTo = Math.min(to, Math.floor((x - gap) / TILE_W - 0.5));
+    const rightFrom = Math.max(from, Math.ceil((x + gap) / TILE_W - 0.5));
+    if (leftTo + 1 >= rightFrom) {
+      spans.push({ row, from, to });
+      continue;
+    }
+    if (leftTo >= from) spans.push({ row, from, to: leftTo });
+    if (rightFrom <= to) spans.push({ row, from: rightFrom, to });
+  }
+  return spans;
 }
 
 /** A box on screen in CSS px, as getBoundingClientRect gives it. */

@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 import { isBackground, isDecodeKey } from "@/lib/effects";
 import { rng } from "@/lib/jelly/maths";
+import { QualityTuner, qualityLadder } from "@/lib/quality";
 import { STEP, World } from "@/lib/jelly/world";
 import { useSite } from "@/lib/store";
 import { useReducedMotion } from "@/lib/useReducedMotion";
@@ -12,11 +13,6 @@ import { JellyRenderer, type DimBox } from "./JellyRenderer";
 const DIM_TARGETS = "[data-jelly-dim]";
 /** Re-measure that text this often, in frames, to follow layout shifts. */
 const MEASURE_EVERY = 30;
-/** Adaptive quality: look at the average cost of a frame every this many frames… */
-const QUALITY_EVERY = 120;
-/** …and step quality down above this many ms of work per frame, back up below the second. */
-const SLOW_MS = 22;
-const FAST_MS = 14;
 /** With reduced motion, let the jellies settle this long before drawing the one still frame. */
 const SETTLE_SECONDS = 4;
 
@@ -49,13 +45,16 @@ export default function JellyCanvas({ onReady, onUnavailable }: { onReady: () =>
     }
     const world = new World(rng(Math.floor(Math.random() * 2 ** 31)));
     const maxDpr = Math.min(window.devicePixelRatio || 1, 2);
+    // Adaptive quality (lib/quality.ts): pixel density first, then the widest bloom.
+    const ladder = qualityLadder(maxDpr);
+    const tuner = new QualityTuner(ladder.length - 1);
     let dpr = maxDpr;
     let raf = 0;
     let running = false;
     let last = 0;
     let frames = 0;
-    let workMs = 0;
     let ready = false;
+    const { setStruggling } = useSite.getState();
 
     const fit = () => {
       world.resize(window.innerWidth, window.innerHeight);
@@ -63,48 +62,45 @@ export default function JellyCanvas({ onReady, onUnavailable }: { onReady: () =>
       renderer.dimBoxes = measureDimBoxes();
     };
     const draw = () => {
-      renderer.render(world, useSite.getState().theme);
+      const { theme, struggling, pageWave } = useSite.getState();
+      // While a page change's wave runs on a device that's struggling, the jellies go without bloom.
+      renderer.render(world, theme, !(struggling && pageWave));
       if (!ready) {
         ready = true;
         notifyReady();
       }
     };
 
-    // Step quality down when frames get expensive (pixel density first, then the widest bloom),
-    // and back up, undoing the latest step, when there's room again.
-    const tune = () => {
-      if (workMs > SLOW_MS) {
-        if (dpr > 1) {
-          dpr = Math.max(1, dpr - 0.25);
-          renderer.resize(window.innerWidth, window.innerHeight, dpr);
-        } else if (renderer.bloomLevels > 2) {
-          renderer.bloomLevels = 2;
-        }
-      } else if (workMs < FAST_MS) {
-        if (renderer.bloomLevels < 3) {
-          renderer.bloomLevels = 3;
-        } else if (dpr < maxDpr) {
-          dpr = Math.min(maxDpr, dpr + 0.25);
-          renderer.resize(window.innerWidth, window.innerHeight, dpr);
-        }
+    // Step quality down when frames come slowly or cost too much, and back up, undoing the latest
+    // step, after a sustained spell with room to spare. Stepped down at all, the jellies report that
+    // they're struggling, which the grid paper's wave reads too.
+    const tune = (interval: number, work: number) => {
+      if (!tuner.frame(interval, work)) return;
+      const q = ladder[tuner.level];
+      renderer.bloomLevels = q.bloomLevels;
+      if (q.dpr !== dpr) {
+        dpr = q.dpr;
+        renderer.resize(window.innerWidth, window.innerHeight, dpr);
       }
+      setStruggling("jellies", tuner.level > 0);
     };
 
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
-      const elapsed = (now - last) / 1000;
+      const interval = now - last;
       last = now;
       const start = performance.now();
-      world.advance(Math.min(elapsed, 0.25));
+      world.advance(Math.min(interval / 1000, 0.25));
       if (++frames % MEASURE_EVERY === 0) renderer.dimBoxes = measureDimBoxes();
       draw();
-      workMs += (performance.now() - start - workMs) / QUALITY_EVERY;
-      if (frames % QUALITY_EVERY === 0) tune();
+      // Not during a page change: the paper's wave shares these frames and watches them itself.
+      if (!useSite.getState().pageWave) tune(interval, performance.now() - start);
     };
     const start = () => {
       if (running) return;
       running = true;
       last = performance.now();
+      tuner.reset();
       raf = requestAnimationFrame(frame);
     };
     const stop = () => {
@@ -167,6 +163,7 @@ export default function JellyCanvas({ onReady, onUnavailable }: { onReady: () =>
       alive = false;
       stop();
       unsubscribe();
+      setStruggling("jellies", false);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("pointerdown", down);
       window.removeEventListener("keydown", key);

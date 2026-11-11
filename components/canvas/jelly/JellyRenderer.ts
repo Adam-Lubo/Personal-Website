@@ -1,4 +1,4 @@
-import { BIOLUME, inkRamp, paletteAt, type Ramp } from "@/lib/jelly/colour";
+import { BIOLUME, inkRamp, loopStep, PALETTE_STEPS, paletteAt } from "@/lib/jelly/colour";
 import type { Dive } from "@/lib/jelly/dive";
 import { bellFrame, type BellFrame, type Jelly } from "@/lib/jelly/jelly";
 import { clamp, hash3, smoothstep, TAU } from "@/lib/jelly/maths";
@@ -102,6 +102,11 @@ export class JellyRenderer {
   private dim = DIM.dark;
   /** How far up this frame's jellies are drawn from where they are, px (a dive's camera). */
   private lift = 0;
+  /**
+   * Colour tables, slot 0 for the scene and slot k + 1 for jelly k, each with the theme and loop step
+   * it was built for: the loop takes minutes, so a table is rebuilt only when its step changes.
+   */
+  private tables: { key: number; table: string[] }[] = [];
 
   // Per-cell buffers: the bell's summed light, its strongest single contribution, which jelly that
   // was and the glyph hash pinned to its body; and the strands' light, kind, direction and owner.
@@ -180,7 +185,8 @@ export class JellyRenderer {
     this.trailDy = new Float32Array(n);
   }
 
-  render(world: World, theme: Theme): void {
+  /** Draws a frame; `bloom` false skips the glow (dark theme only has one) to save time. */
+  render(world: World, theme: Theme, bloom = true): void {
     if (!this.cols || !this.rows) return;
     this.bell.fill(0);
     this.bellTop.fill(0);
@@ -195,9 +201,8 @@ export class JellyRenderer {
 
     const dark = theme === "dark";
     this.dim = DIM[theme];
-    const themed = (r: Ramp) => (dark ? r : inkRamp(r));
-    const ramps = world.jellies.map((j) => rampTable(themed(paletteAt(world.loop + j.hue))));
-    const base = rampTable(themed(paletteAt(world.loop)));
+    const ramps = world.jellies.map((j, k) => this.table(k + 1, world.loop + j.hue, dark));
+    const base = this.table(0, world.loop, dark);
 
     const g = this.lctx;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -284,7 +289,19 @@ export class JellyRenderer {
     ctx.globalAlpha = scene;
     ctx.drawImage(this.layer, 0, 0);
     ctx.globalAlpha = 1;
-    if (dark) this.glow.apply(ctx, this.layer, scene);
+    if (dark && bloom) this.glow.apply(ctx, this.layer, scene);
+  }
+
+  /** The colour table for `pos` on the loop, from slot `slot`'s cache unless its step or theme moved on. */
+  private table(slot: number, pos: number, dark: boolean): string[] {
+    const step = loopStep(pos);
+    const key = dark ? step : -1 - step;
+    const cached = this.tables[slot];
+    if (cached && cached.key === key) return cached.table;
+    const ramp = paletteAt(step / PALETTE_STEPS);
+    const table = rampTable(dark ? ramp : inkRamp(ramp));
+    this.tables[slot] = { key, table };
+    return table;
   }
 
   /**

@@ -33,6 +33,19 @@ export const COLOUR_STEP = 1 / COLOURS.length;
 /** The light theme's page colour, which ink ramps fade from. */
 export const PAPER: Rgb = [242, 240, 235];
 
+/**
+ * The jellies' colour tables are built for the loop in this many steps, not every frame: fine enough
+ * that between neighbouring steps no channel moves more than about one level (the steepest moves
+ * about 1460 levels per lap), so the colour still drifts smoothly.
+ */
+export const PALETTE_STEPS = 2048;
+
+/** The step nearest `pos` on the loop (wrapping), 0 to PALETTE_STEPS - 1. */
+export function loopStep(pos: number): number {
+  const step = Math.round((pos - Math.floor(pos)) * PALETTE_STEPS);
+  return step === PALETTE_STEPS ? 0 : step;
+}
+
 const rampAt = (i: number) => COLOURS[((i % COLOURS.length) + COLOURS.length) % COLOURS.length].ramp;
 
 /**
